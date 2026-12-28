@@ -361,6 +361,7 @@ svg {
 
 .result {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -378,7 +379,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex: 1;
+  flex: 1 1 260px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -406,6 +407,10 @@ svg {
   text-overflow: ellipsis;
 }
 
+.result-title {
+  white-space: nowrap;
+}
+
 .result-artist {
   white-space: nowrap;
 }
@@ -413,9 +418,11 @@ svg {
 .result-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 6px;
   flex-wrap: wrap;
+  flex: 1 1 360px;
+  min-width: 0;
 }
 
 .result-actions button,
@@ -536,7 +543,13 @@ svg {
     flex-direction: column;
   }
 
+  .result-main {
+    flex: initial;
+    width: 100%;
+  }
+
   .result-actions {
+    flex: initial;
     justify-content: flex-start;
     width: 100%;
   }
