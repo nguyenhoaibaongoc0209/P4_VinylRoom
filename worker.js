@@ -1,8 +1,9 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const artistSearch = url.pathname === "/api/artists";
 
-    if (url.pathname !== "/api/search") {
+    if (url.pathname !== "/api/search" && !artistSearch) {
       return env.ASSETS.fetch(request);
     }
 
@@ -27,14 +28,17 @@ export default {
       "https://www.googleapis.com/youtube/v3/search"
     );
 
-    youtube.search = new URLSearchParams({
+    const searchParams = new URLSearchParams({
       part: "snippet",
-      type: "video",
-      videoEmbeddable: "true",
-      maxResults: "12",
+      type: artistSearch ? "channel" : "video",
+      maxResults: artistSearch ? "5" : "12",
       q: query,
       key: env.YOUTUBE_API_KEY
-    }).toString();
+    });
+    if (!artistSearch) {
+      searchParams.set("videoEmbeddable", "true");
+    }
+    youtube.search = searchParams.toString();
 
     try {
       const response = await fetch(youtube);
@@ -92,20 +96,32 @@ export default {
 
       const data = await response.json();
 
-      const items = (data.items || [])
-        .filter(item => item.id?.videoId)
-        .map(item => ({
-          id: { videoId: item.id.videoId },
-          snippet: {
-            title: item.snippet.title,
-            channelTitle: item.snippet.channelTitle,
-            thumbnails: {
-              medium: {
-                url: item.snippet.thumbnails?.medium?.url || ""
+      const items = artistSearch
+        ? (data.items || [])
+            .filter(item => item.id?.channelId)
+            .map(item => ({
+              channelId: item.id.channelId,
+              title: item.snippet.title || item.snippet.channelTitle,
+              description: item.snippet.description || "",
+              thumbnailUrl:
+                item.snippet.thumbnails?.medium?.url ||
+                item.snippet.thumbnails?.default?.url ||
+                ""
+            }))
+        : (data.items || [])
+            .filter(item => item.id?.videoId)
+            .map(item => ({
+              id: { videoId: item.id.videoId },
+              snippet: {
+                title: item.snippet.title,
+                channelTitle: item.snippet.channelTitle,
+                thumbnails: {
+                  medium: {
+                    url: item.snippet.thumbnails?.medium?.url || ""
+                  }
+                }
               }
-            }
-          }
-        }));
+            }));
 
       return json({ items });
     } catch {
