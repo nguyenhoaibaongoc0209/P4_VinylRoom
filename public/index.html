@@ -282,6 +282,33 @@ button:disabled {
   margin-top: 12px;
 }
 
+.save-action-wrap {
+  position: relative;
+}
+
+.save-destinations {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 50%;
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  min-width: 190px;
+  max-width: min(280px, 80vw);
+  padding: 8px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff8f3;
+  box-shadow: 0 8px 20px #50304433;
+}
+
+.save-destinations button {
+  width: 100%;
+  text-align: left;
+}
+
 .player-action-status {
   margin-top: 8px;
 }
@@ -1123,6 +1150,28 @@ function addTrackToPlaylist(playlistId, item) {
   return true;
 }
 
+function saveTrackToDestination(track, playlistItem, statusElement) {
+  const id = trackId(track);
+  if (!id) return;
+
+  if (!userData.savedSongs.some(item => trackId(item) === id)) {
+    userData.savedSongs.unshift(track);
+  }
+
+  if (
+    playlistItem &&
+    !playlistItem.songs.some(item => trackId(item) === id)
+  ) {
+    playlistItem.songs.unshift(track);
+  }
+
+  saveUserData();
+  statusElement.textContent = playlistItem
+    ? `Saved to All Saved Songs and ${playlistItem.name}.`
+    : "Saved to All Saved Songs.";
+  drawLibrary();
+}
+
 function makeActionButton(label, title, action, pressed) {
   const button = document.createElement("button");
   button.type = "button";
@@ -1164,21 +1213,101 @@ function renderTrackActions(container, track, options = {}, index = 0) {
     const saved = userData.savedSongs.some(
       item => trackId(item) === id
     );
-    const button = makeActionButton(
-      saved ? "Saved" : "Save",
-      saved ? "Remove from saved songs" : "Save song",
-      () => {
-        const isSaved = toggleTrackCollection("savedSongs", track);
-        button.textContent = isSaved ? "Saved" : "Save";
-        button.title = isSaved
-          ? "Remove from saved songs"
-          : "Save song";
-        button.setAttribute("aria-label", button.title);
-        button.setAttribute("aria-pressed", String(isSaved));
-      },
-      saved
-    );
-    container.append(button);
+    if (options.saveDestination) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "save-action-wrap";
+
+      const button = makeActionButton(
+        saved ? "Saved ✓" : "Save",
+        saved ? "Remove from saved songs" : "Choose where to save",
+        () => {
+          if (saved) {
+            toggleTrackCollection("savedSongs", track);
+            options.statusElement.textContent =
+              "Removed from All Saved Songs. Playlist copies stay in your playlists.";
+            return;
+          }
+
+          destinations.hidden = !destinations.hidden;
+          button.setAttribute(
+            "aria-expanded",
+            String(!destinations.hidden)
+          );
+        },
+        saved
+      );
+      button.setAttribute("aria-haspopup", "true");
+      button.setAttribute("aria-expanded", "false");
+
+      const destinations = document.createElement("div");
+      destinations.className = "save-destinations";
+      destinations.setAttribute("role", "group");
+      destinations.setAttribute("aria-label", "Choose where to save");
+      destinations.hidden = true;
+
+      const addDestination = (label, playlistItem) => {
+        const destinationButton = makeActionButton(
+          label,
+          label,
+          () => saveTrackToDestination(
+            track,
+            playlistItem,
+            options.statusElement
+          )
+        );
+        destinations.append(destinationButton);
+      };
+
+      addDestination("All Saved Songs", null);
+      for (const playlistItem of userData.playlists) {
+        addDestination(playlistItem.name, playlistItem);
+      }
+
+      destinations.append(
+        makeActionButton("+ Create playlist", "Create playlist", () => {
+          const enteredName = prompt("Playlist name")?.trim();
+          if (!enteredName) return;
+
+          const name = enteredName.slice(0, 40);
+          let playlistItem = userData.playlists.find(
+            item => item.name.toLowerCase() === name.toLowerCase()
+          );
+          if (!playlistItem) {
+            playlistItem = {
+              id: createId(),
+              name,
+              songs: []
+            };
+            userData.playlists.unshift(playlistItem);
+          }
+
+          saveTrackToDestination(
+            track,
+            playlistItem,
+            options.statusElement
+          );
+        })
+      );
+
+      wrapper.append(button, destinations);
+      container.append(wrapper);
+    } else {
+      const button = makeActionButton(
+        saved ? "Saved" : "Save",
+        saved ? "Remove from saved songs" : "Save song",
+        () => {
+          const isSaved = toggleTrackCollection("savedSongs", track);
+          button.textContent = isSaved ? "Saved" : "Save";
+          button.title = isSaved
+            ? "Remove from saved songs"
+            : "Save song";
+          button.setAttribute("aria-label", button.title);
+          button.setAttribute("aria-pressed", String(isSaved));
+        },
+        saved
+      );
+      container.append(button);
+    }
   }
 
   if (options.artist) {
@@ -1316,8 +1445,8 @@ function renderPlayerActions(track) {
   renderTrackActions(container, track, {
     heart: true,
     save: true,
+    saveDestination: true,
     artist: true,
-    playlist: true,
     statusElement: $("player-action-status")
   });
 }
