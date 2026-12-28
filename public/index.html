@@ -293,13 +293,39 @@ button:disabled {
   flex-shrink: 0;
 }
 
-.player-actions {
+.player-secondary-controls {
   display: flex;
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+.player-secondary-controls #repeat {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.player-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.search-mode {
+  display: flex;
+  gap: 8px;
+}
+
+.search-mode button {
+  flex: 1;
 }
 
 .save-action-wrap {
@@ -728,21 +754,22 @@ svg {
     <button id="next" aria-label="Next" disabled>
       ⏭
     </button>
+  </div>
 
+  <div class="player-secondary-controls">
+    <div
+      id="player-actions"
+      class="player-actions"
+      role="group"
+      aria-label="Actions for current song"
+      hidden
+    ></div>
     <button
       id="repeat"
       aria-label="Repeat off"
       aria-pressed="false"
     ></button>
   </div>
-
-  <div
-    id="player-actions"
-    class="player-actions"
-    role="group"
-    aria-label="Actions for current song"
-    hidden
-  ></div>
   <p id="player-action-status" class="player-action-status muted" role="status"></p>
 
 </section>
@@ -812,21 +839,35 @@ svg {
   </div>
 
   <section id="find" class="view" hidden>
-    <h2>Find a song</h2>
+    <h2>Search</h2>
+
+    <div class="search-mode" role="group" aria-label="Search type">
+      <button
+        id="song-search-mode"
+        type="button"
+        data-search-mode="song"
+        aria-pressed="true"
+      >Song</button>
+      <button
+        id="artist-search-mode"
+        type="button"
+        data-search-mode="artist"
+        aria-pressed="false"
+      >Artist</button>
+    </div>
 
     <input
       class="search"
       id="query"
       type="search"
       maxlength="150"
-      placeholder="Song or artist"
+      placeholder="Song title"
     >
 
     <button class="primary" id="search-button">
       Search
     </button>
 
-    <p id="artist-search-status" class="muted" role="status"></p>
     <h3 id="artist-search-heading" hidden>
       Matching YouTube channels
     </h3>
@@ -1054,6 +1095,7 @@ let activeLibraryView = "songs";
 let activePlaylistId = null;
 let searchItems = [];
 let artistSearchItems = [];
+let searchMode = "song";
 let recommendationItems = [];
 let recommendationSignature = "";
 let recommendationLoading = false;
@@ -1088,12 +1130,12 @@ function showPage(page) {
   }
 
   if (page === "library") drawLibrary();
-  if (
-    page === "find" &&
-    (searchItems.length || artistSearchItems.length)
-  ) {
-    drawArtistSearchResults();
-    drawSearchResults();
+  if (page === "find") {
+    if (searchMode === "artist") {
+      drawArtistSearchResults();
+    } else if (searchItems.length) {
+      drawSearchResults();
+    }
   }
   if (page === "recommendations") loadRecommendations();
 }
@@ -2370,70 +2412,84 @@ $("seek").addEventListener("change", () => {
 });
 window.setInterval(updatePlayerProgress, 500);
 
+function setSearchMode(mode) {
+  if (mode !== "song" && mode !== "artist") return;
+  searchMode = mode;
+
+  for (const button of document.querySelectorAll("[data-search-mode]")) {
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.searchMode === searchMode)
+    );
+  }
+
+  $("query").placeholder =
+    searchMode === "song" ? "Song title" : "Artist name";
+  $("search-status").textContent = "";
+  $("search-results").replaceChildren();
+  $("artist-search-results").replaceChildren();
+  $("artist-search-heading").hidden = true;
+  searchItems = [];
+  artistSearchItems = [];
+}
+
+for (const button of document.querySelectorAll("[data-search-mode]")) {
+  button.addEventListener("click", () => {
+    setSearchMode(button.dataset.searchMode);
+  });
+}
+
 async function searchSongs() {
   const query = $("query").value.trim();
   const status = $("search-status");
-  const artistStatus = $("artist-search-status");
   const results = $("search-results");
   const artistResults = $("artist-search-results");
 
   if (!query) {
-    status.textContent = "Enter a song or artist.";
-    artistStatus.textContent = "";
+    status.textContent =
+      searchMode === "song"
+        ? "Enter a song title."
+        : "Enter an artist name.";
     return;
   }
 
-  status.textContent = "Searching for songs…";
-  artistStatus.textContent = "Searching YouTube channels…";
+  const mode = searchMode;
+  status.textContent =
+    mode === "song" ? "Searching for songs…" : "Searching YouTube channels…";
   results.replaceChildren();
   artistResults.replaceChildren();
   $("artist-search-heading").hidden = true;
   searchItems = [];
   artistSearchItems = [];
   $("search-button").disabled = true;
+  for (const button of document.querySelectorAll("[data-search-mode]")) {
+    button.disabled = true;
+  }
   recordSearch(query);
 
   try {
-    const queryString = encodeURIComponent(query);
-    const fetchData = async endpoint => {
-      const response = await fetch(endpoint);
-      let data;
+    const endpoint = mode === "song" ? "/api/search" : "/api/artists";
+    const response = await fetch(
+      `${endpoint}?q=${encodeURIComponent(query)}`
+    );
+    let data;
 
-      try {
-        data = await response.json();
-      } catch {
-        throw new Error("The server returned an invalid response.");
-      }
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error("The server returned an invalid response.");
+    }
 
-      if (!response.ok) {
-        throw new Error(data?.error?.message || "Search is unavailable.");
-      }
-      return data;
-    };
+    if (!response.ok) {
+      throw new Error(data?.error?.message || "Search is unavailable.");
+    }
 
-    const [videoResult, artistResult] = await Promise.allSettled([
-      fetchData(`/api/search?q=${queryString}`),
-      fetchData(`/api/artists?q=${queryString}`)
-    ]);
-
-    if (videoResult.status === "fulfilled") {
-      const items = Array.isArray(videoResult.value.items)
-        ? videoResult.value.items
-        : [];
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (mode === "song") {
       searchItems = items.map(trackFromItem).filter(Boolean);
       drawSearchResults();
       status.textContent = searchItems.length ? "" : "No songs found.";
     } else {
-      status.textContent =
-        videoResult.reason instanceof Error
-          ? videoResult.reason.message
-          : "Song search is unavailable.";
-    }
-
-    if (artistResult.status === "fulfilled") {
-      const items = Array.isArray(artistResult.value.items)
-        ? artistResult.value.items
-        : [];
       artistSearchItems = items
         .map(item => normalizeSavedArtist({
           channelId: item.channelId,
@@ -2443,17 +2499,18 @@ async function searchSongs() {
         }))
         .filter(artist => artist && artist.channelId);
       drawArtistSearchResults();
-      artistStatus.textContent = artistSearchItems.length
+      status.textContent = artistSearchItems.length
         ? ""
         : "No matching YouTube channels found.";
-    } else {
-      artistStatus.textContent =
-        artistResult.reason instanceof Error
-          ? artistResult.reason.message
-          : "Artist channel search is unavailable.";
     }
+  } catch (error) {
+    status.textContent =
+      error instanceof Error ? error.message : "Search is unavailable.";
   } finally {
     $("search-button").disabled = false;
+    for (const button of document.querySelectorAll("[data-search-mode]")) {
+      button.disabled = false;
+    }
   }
 }
 
