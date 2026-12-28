@@ -259,7 +259,8 @@ button {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
@@ -311,6 +312,16 @@ button:disabled {
   padding: 0;
 }
 
+.player-secondary-controls #repeat svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.player-secondary-controls .player-actions button {
+  min-height: 44px;
+}
+
 .player-actions {
   display: flex;
   justify-content: center;
@@ -321,11 +332,14 @@ button:disabled {
 
 .search-mode {
   display: flex;
+  justify-content: center;
   gap: 8px;
 }
 
 .search-mode button {
-  flex: 1;
+  flex: 0 1 132px;
+  padding: 6px 12px;
+  font-size: 14px;
 }
 
 .save-action-wrap {
@@ -554,19 +568,58 @@ svg {
   color: white;
 }
 
-.playlist-select {
-  max-width: 180px;
-  font: inherit;
+.playlist-membership {
+  position: relative;
+}
+
+.playlist-membership summary {
+  max-width: min(220px, 70vw);
+  overflow: hidden;
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 7px;
+  padding: 7px 10px;
   background: #fffdfa;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.playlist-select option {
-  color: var(--ink);
+.playlist-membership-options {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: 50%;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  min-width: 190px;
+  max-width: min(280px, 80vw);
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
   background: #fff8f3;
+  box-shadow: 0 8px 20px #50304433;
+}
+
+.playlist-membership-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.playlist-membership-option:hover {
+  background: #f8dce2;
+}
+
+.playlist-membership-option input {
+  accent-color: var(--accent);
 }
 
 .library-tabs {
@@ -1467,45 +1520,70 @@ function renderTrackActions(container, track, options = {}, index = 0) {
   }
 
   if (options.playlist) {
-    const select = document.createElement("select");
-    select.className = "playlist-select";
-    select.setAttribute(
-      "aria-label",
-      `Add ${track.snippet.title} to a playlist`
-    );
+    if (!userData.playlists.length) {
+      const empty = makeActionButton(
+        "Create a playlist first",
+        "Create a playlist first",
+        () => {}
+      );
+      empty.disabled = true;
+      container.append(empty);
+    } else {
+      const details = document.createElement("details");
+      details.className = "playlist-membership";
+      details.dataset.trackId = id;
+      details.setAttribute(
+        "aria-label",
+        `Manage playlists for ${track.snippet.title}`
+      );
 
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    const memberships = userData.playlists
-      .filter(playlistItem =>
-        playlistItem.songs.some(song => trackId(song) === id)
-      )
-      .map(playlistItem => playlistItem.name);
-    placeholder.textContent = memberships.length
-      ? `In: ${memberships.join(", ")}`
-      : userData.playlists.length
-        ? "Add to playlist…"
-        : "Create a playlist first";
-    placeholder.selected = true;
-    select.append(placeholder);
+      const summary = document.createElement("summary");
+      const memberships = userData.playlists
+        .filter(playlistItem =>
+          playlistItem.songs.some(song => trackId(song) === id)
+        )
+        .map(playlistItem => playlistItem.name);
+      summary.textContent = memberships.length
+        ? `In: ${memberships.join(", ")}`
+        : "Choose playlists…";
+      details.append(summary);
 
-    for (const playlistItem of userData.playlists) {
-      const option = document.createElement("option");
-      option.value = playlistItem.id;
-      option.textContent = playlistItem.name;
-      select.append(option);
+      const choices = document.createElement("div");
+      choices.className = "playlist-membership-options";
+      for (const playlistItem of userData.playlists) {
+        const label = document.createElement("label");
+        label.className = "playlist-membership-option";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = playlistItem.songs.some(
+          song => trackId(song) === id
+        );
+        checkbox.addEventListener("change", () => {
+          const statusElement = options.statusElement || $("library-status");
+          if (checkbox.checked) {
+            const added = addTrackToPlaylist(playlistItem.id, track);
+            statusElement.textContent = added
+              ? `Added to ${playlistItem.name}.`
+              : `Already in ${playlistItem.name}.`;
+          } else {
+            removePlaylistTrack(playlistItem, track);
+            statusElement.textContent = `Removed from ${playlistItem.name}.`;
+          }
+
+          const currentMenu = Array.from(
+            document.querySelectorAll(".playlist-membership")
+          ).find(menu => menu.dataset.trackId === id);
+          if (currentMenu) currentMenu.open = true;
+        });
+
+        label.append(checkbox, document.createTextNode(playlistItem.name));
+        choices.append(label);
+      }
+
+      details.append(choices);
+      container.append(details);
     }
-
-    select.disabled = userData.playlists.length === 0;
-    select.addEventListener("change", () => {
-      if (!select.value) return;
-      const added = addTrackToPlaylist(select.value, track);
-      (options.statusElement || $("library-status")).textContent = added
-        ? "Song added to playlist."
-        : "This song is already in that playlist.";
-      select.value = "";
-    });
-    container.append(select);
   }
 
   if (options.onRemove) {
@@ -1581,8 +1659,15 @@ function renderTrackList(container, sourceItems, options = {}) {
 function renderPlayerActions(track) {
   const container = $("player-actions");
   container.replaceChildren();
-  container.hidden = !track;
-  if (!track) return;
+  container.hidden = false;
+  if (!track) {
+    const heart = makeActionButton("♡", "Heart song", () => {});
+    heart.disabled = true;
+    const save = makeActionButton("Save", "Save song", () => {});
+    save.disabled = true;
+    container.append(heart, save);
+    return;
+  }
 
   renderTrackActions(container, track, {
     heart: true,
@@ -2504,8 +2589,20 @@ async function searchSongs() {
         : "No matching YouTube channels found.";
     }
   } catch (error) {
-    status.textContent =
-      error instanceof Error ? error.message : "Search is unavailable.";
+    if (window.location.protocol === "file:") {
+      status.textContent =
+        "Search needs the Cloudflare Worker. Open the deployed site or run it with Wrangler.";
+    } else if (
+      mode === "artist" &&
+      error instanceof Error &&
+      error.message === "The server returned an invalid response."
+    ) {
+      status.textContent =
+        "Artist search needs the updated Cloudflare Worker. Deploy worker.js and reload.";
+    } else {
+      status.textContent =
+        error instanceof Error ? error.message : "Search is unavailable.";
+    }
   } finally {
     $("search-button").disabled = false;
     for (const button of document.querySelectorAll("[data-search-mode]")) {
@@ -2521,6 +2618,7 @@ $("query").addEventListener("keydown", event => {
 });
 
 modes();
+renderPlayerActions(null);
 drawLibrary();
 </script>
 
