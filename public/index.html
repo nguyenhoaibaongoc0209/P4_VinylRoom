@@ -718,8 +718,8 @@ svg {
     <button
       id="close-video"
       type="button"
-      aria-label="Close video and stop song"
-      title="Close video and stop song"
+      aria-label="Close video and stop playback"
+      title="Close video and stop playback"
     >×</button>
   </div>
   <div class="video" id="video-frame">
@@ -1957,8 +1957,14 @@ function playTrackAt(index) {
   removedCurrentFromQueue = false;
   requestedVideoId = videoId;
   pendingPlaybackLog = true;
-  $("open-video").hidden = videoVisible;
-  $("app-layout").classList.toggle("has-video", videoVisible);
+  if (!videoVisible) {
+    $("player-area").hidden = false;
+    $("player-area").classList.remove("minimized");
+    $("minimize-video").hidden = false;
+    $("restore-video").hidden = true;
+  }
+  $("open-video").hidden = true;
+  $("app-layout").classList.add("has-video");
   $("title").textContent = decodeTitle(item.snippet.title);
   $("artist").textContent = decodeTitle(item.snippet.channelTitle);
   $("player-action-status").textContent = "";
@@ -1974,8 +1980,6 @@ function playTrackAt(index) {
   $("duration").textContent = "0:00";
   setPlaying(false);
   updateTrackControls();
-
-  if (!videoVisible) return;
 
   loadRequestedVideo();
 }
@@ -2037,7 +2041,7 @@ function createYouTubePlayer() {
       onReady(event) {
         playerReady = true;
         updateTrackControls();
-        if (requestedVideoId) {
+        if (requestedVideoId && !$("player-area").hidden) {
           event.target.loadVideoById(requestedVideoId);
         }
       },
@@ -2166,26 +2170,14 @@ function closePlayer() {
 
   $("player-area").hidden = true;
   $("player-area").classList.remove("minimized");
-  $("open-video").hidden = true;
+  $("open-video").hidden = !requestedVideoId;
   $("app-layout").classList.remove("has-video");
   $("minimize-video").hidden = false;
   $("restore-video").hidden = true;
-  $("title").textContent = "Choose a song";
-  $("artist").textContent = "Vinyl Room";
-  $("cover").removeAttribute("src");
-  $("cover").hidden = true;
   $("seek").value = "0";
   $("seek").style.setProperty("--pct", "0%");
   $("elapsed").textContent = "0:00";
   $("duration").textContent = "0:00";
-  playlist = [];
-  currentIndex = -1;
-  queueSourcePlaylistId = null;
-  removedCurrentFromQueue = false;
-  requestedVideoId = "";
-  pendingPlaybackLog = false;
-  $("player-action-status").textContent = "";
-  renderPlayerActions(null);
   setPlaying(false);
   updateTrackControls();
 }
