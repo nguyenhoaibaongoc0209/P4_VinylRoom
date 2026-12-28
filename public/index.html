@@ -273,6 +273,19 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.player-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.player-action-status {
+  margin-top: 8px;
+}
+
 svg {
   width: 22px;
   height: 22px;
@@ -427,6 +440,8 @@ svg {
 
 .result-actions button,
 .result-actions select,
+.player-actions button,
+.player-actions select,
 .library-tabs button,
 .playlist-card button {
   padding: 7px 10px;
@@ -631,6 +646,15 @@ svg {
       aria-pressed="false"
     ></button>
   </div>
+
+  <div
+    id="player-actions"
+    class="player-actions"
+    role="group"
+    aria-label="Actions for current song"
+    hidden
+  ></div>
+  <p id="player-action-status" class="player-action-status muted" role="status"></p>
 
 </section>
 
@@ -1112,6 +1136,117 @@ function makeActionButton(label, title, action, pressed) {
   return button;
 }
 
+function renderTrackActions(container, track, options = {}, index = 0) {
+  const id = trackId(track);
+
+  if (options.heart) {
+    const liked = userData.likedSongs.some(
+      item => trackId(item) === id
+    );
+    const button = makeActionButton(
+      liked ? "♥" : "♡",
+      liked ? "Remove from hearted songs" : "Heart song",
+      () => {
+        const isLiked = toggleTrackCollection("likedSongs", track);
+        button.textContent = isLiked ? "♥" : "♡";
+        button.title = isLiked
+          ? "Remove from hearted songs"
+          : "Heart song";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", String(isLiked));
+      },
+      liked
+    );
+    container.append(button);
+  }
+
+  if (options.save) {
+    const saved = userData.savedSongs.some(
+      item => trackId(item) === id
+    );
+    const button = makeActionButton(
+      saved ? "Saved" : "Save",
+      saved ? "Remove from saved songs" : "Save song",
+      () => {
+        const isSaved = toggleTrackCollection("savedSongs", track);
+        button.textContent = isSaved ? "Saved" : "Save";
+        button.title = isSaved
+          ? "Remove from saved songs"
+          : "Save song";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", String(isSaved));
+      },
+      saved
+    );
+    container.append(button);
+  }
+
+  if (options.artist) {
+    const artistName = track.snippet.channelTitle;
+    const isSaved = userData.artists.some(
+      name => name.toLowerCase() === artistName.toLowerCase()
+    );
+    const button = makeActionButton(
+      isSaved ? "Artist saved" : "Save artist",
+      isSaved ? "Remove saved artist" : "Save artist",
+      () => {
+        const saved = toggleSavedArtist(artistName);
+        button.textContent = saved ? "Artist saved" : "Save artist";
+        button.title = saved
+          ? "Remove saved artist"
+          : "Save artist";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", String(saved));
+      },
+      isSaved
+    );
+    container.append(button);
+  }
+
+  if (options.playlist) {
+    const select = document.createElement("select");
+    select.className = "playlist-select";
+    select.setAttribute(
+      "aria-label",
+      `Add ${track.snippet.title} to a playlist`
+    );
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = userData.playlists.length
+      ? "Add to playlist…"
+      : "Create a playlist first";
+    placeholder.selected = true;
+    select.append(placeholder);
+
+    for (const playlistItem of userData.playlists) {
+      const option = document.createElement("option");
+      option.value = playlistItem.id;
+      option.textContent = playlistItem.name;
+      select.append(option);
+    }
+
+    select.disabled = userData.playlists.length === 0;
+    select.addEventListener("change", () => {
+      if (!select.value) return;
+      const added = addTrackToPlaylist(select.value, track);
+      (options.statusElement || $("library-status")).textContent = added
+        ? "Song added to playlist."
+        : "This song is already in that playlist.";
+      select.value = "";
+    });
+    container.append(select);
+  }
+
+  if (options.onRemove) {
+    container.append(
+      makeActionButton("Remove", "Remove song", () => {
+        options.onRemove(track, index);
+      })
+    );
+  }
+}
+
 function renderTrackList(container, sourceItems, options = {}) {
   container.replaceChildren();
   const tracks = sourceItems.map(trackFromItem).filter(Boolean);
@@ -1164,115 +1299,7 @@ function renderTrackList(container, sourceItems, options = {}) {
     ) {
       const actions = document.createElement("div");
       actions.className = "result-actions";
-      const id = trackId(track);
-
-      if (options.heart) {
-        const liked = userData.likedSongs.some(
-          item => trackId(item) === id
-        );
-        const button = makeActionButton(
-          liked ? "♥" : "♡",
-          liked ? "Remove from hearted songs" : "Heart song",
-          () => {
-            const isLiked = toggleTrackCollection("likedSongs", track);
-            button.textContent = isLiked ? "♥" : "♡";
-            button.title = isLiked
-              ? "Remove from hearted songs"
-              : "Heart song";
-            button.setAttribute("aria-label", button.title);
-            button.setAttribute("aria-pressed", String(isLiked));
-          },
-          liked
-        );
-        actions.append(button);
-      }
-
-      if (options.save) {
-        const saved = userData.savedSongs.some(
-          item => trackId(item) === id
-        );
-        const button = makeActionButton(
-          saved ? "Saved" : "Save",
-          saved ? "Remove from saved songs" : "Save song",
-          () => {
-            const isSaved = toggleTrackCollection("savedSongs", track);
-            button.textContent = isSaved ? "Saved" : "Save";
-            button.title = isSaved
-              ? "Remove from saved songs"
-              : "Save song";
-            button.setAttribute("aria-label", button.title);
-            button.setAttribute("aria-pressed", String(isSaved));
-          },
-          saved
-        );
-        actions.append(button);
-      }
-
-      if (options.artist) {
-        const artistName = track.snippet.channelTitle;
-        const isSaved = userData.artists.some(
-          name => name.toLowerCase() === artistName.toLowerCase()
-        );
-        const button = makeActionButton(
-          isSaved ? "Artist saved" : "Save artist",
-          isSaved ? "Remove saved artist" : "Save artist",
-          () => {
-            const saved = toggleSavedArtist(artistName);
-            button.textContent = saved ? "Artist saved" : "Save artist";
-            button.title = saved
-              ? "Remove saved artist"
-              : "Save artist";
-            button.setAttribute("aria-label", button.title);
-            button.setAttribute("aria-pressed", String(saved));
-          },
-          isSaved
-        );
-        actions.append(button);
-      }
-
-      if (options.playlist) {
-        const select = document.createElement("select");
-        select.className = "playlist-select";
-        select.setAttribute(
-          "aria-label",
-          `Add ${track.snippet.title} to a playlist`
-        );
-
-        const placeholder = document.createElement("option");
-        placeholder.value = "";
-        placeholder.textContent = userData.playlists.length
-          ? "Add to playlist…"
-          : "Create a playlist first";
-        placeholder.selected = true;
-        select.append(placeholder);
-
-        for (const playlistItem of userData.playlists) {
-          const option = document.createElement("option");
-          option.value = playlistItem.id;
-          option.textContent = playlistItem.name;
-          select.append(option);
-        }
-
-        select.disabled = userData.playlists.length === 0;
-        select.addEventListener("change", () => {
-          if (!select.value) return;
-          const added = addTrackToPlaylist(select.value, track);
-          $("library-status").textContent = added
-            ? "Song added to playlist."
-            : "This song is already in that playlist.";
-          select.value = "";
-        });
-        actions.append(select);
-      }
-
-      if (options.onRemove) {
-        actions.append(
-          makeActionButton("Remove", "Remove song", () => {
-            options.onRemove(track, index);
-          })
-        );
-      }
-
+      renderTrackActions(actions, track, options, index);
       row.append(actions);
     }
 
@@ -1280,12 +1307,23 @@ function renderTrackList(container, sourceItems, options = {}) {
   });
 }
 
-function drawSearchResults() {
-  renderTrackList($("search-results"), searchItems, {
+function renderPlayerActions(track) {
+  const container = $("player-actions");
+  container.replaceChildren();
+  container.hidden = !track;
+  if (!track) return;
+
+  renderTrackActions(container, track, {
     heart: true,
     save: true,
     artist: true,
     playlist: true,
+    statusElement: $("player-action-status")
+  });
+}
+
+function drawSearchResults() {
+  renderTrackList($("search-results"), searchItems, {
     emptyMessage: "No results found."
   });
 }
@@ -1385,7 +1423,8 @@ function drawArtists() {
   if (!userData.artists.length) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
-    empty.textContent = "Save an artist from a search result to see them here.";
+    empty.textContent =
+      "Select a song, then save its artist from the player controls.";
     list.append(empty);
     return;
   }
@@ -1448,7 +1487,7 @@ function drawLibrary() {
     onRemove(track) {
       toggleTrackCollection("savedSongs", track);
     },
-    emptyMessage: "Save songs from search results to build your library."
+    emptyMessage: "Select a song, then save it from the player controls."
   });
   renderTrackList($("hearted-songs"), userData.likedSongs, {
     save: true,
@@ -1479,9 +1518,14 @@ function drawLibrary() {
         saveUserData();
         drawLibrary();
       },
-      emptyMessage: "Add songs to this playlist from search results."
+      emptyMessage:
+        "Select a song, then add it to this playlist from the player controls."
     });
   }
+
+  renderPlayerActions(
+    currentIndex >= 0 ? playlist[currentIndex] : null
+  );
 }
 
 for (const button of document.querySelectorAll("[data-library-view]")) {
@@ -1557,10 +1601,6 @@ async function loadRecommendations(force = false) {
 
   if (!force && signature === recommendationSignature) {
     renderTrackList(results, recommendationItems, {
-      heart: true,
-      save: true,
-      artist: true,
-      playlist: true,
       emptyMessage: "No recommendations found yet."
     });
     return;
@@ -1597,10 +1637,6 @@ async function loadRecommendations(force = false) {
     recommendationItems = fresh.length ? fresh : recommendations;
     recommendationSignature = signature;
     renderTrackList(results, recommendationItems, {
-      heart: true,
-      save: true,
-      artist: true,
-      playlist: true,
       emptyMessage: "No recommendations found yet."
     });
     status.textContent =
@@ -1678,6 +1714,8 @@ function playTrackAt(index) {
   $("player-area").hidden = false;
   $("title").textContent = decodeTitle(item.snippet.title);
   $("artist").textContent = decodeTitle(item.snippet.channelTitle);
+  $("player-action-status").textContent = "";
+  renderPlayerActions(item);
 
   const coverUrl = item.snippet.thumbnails?.medium?.url || "";
   $("cover").src = coverUrl;
@@ -1852,6 +1890,8 @@ function closePlayer() {
   currentIndex = -1;
   requestedVideoId = "";
   pendingPlaybackLog = false;
+  $("player-action-status").textContent = "";
+  renderPlayerActions(null);
   setPlaying(false);
   updateTrackControls();
 }
