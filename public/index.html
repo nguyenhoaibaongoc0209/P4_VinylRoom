@@ -95,6 +95,17 @@ h1, h2, h3, p {
   flex-direction: column;
 }
 
+.layout.has-video .function-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.layout.has-video .tiles {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
 #player-area {
   margin: 0;
 }
@@ -396,8 +407,9 @@ svg {
 }
 
 .tile svg {
-  width: 42px;
-  height: 42px;
+  display: block;
+  width: 48px;
+  height: 48px;
   color: var(--accent);
 }
 
@@ -450,6 +462,24 @@ svg {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: 9px;
+}
+
+.result-channel-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.result-channel-link:hover .result-title {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.result-main img.channel-avatar {
+  width: 68px;
+  height: 68px;
+  flex-basis: 68px;
+  aspect-ratio: 1;
+  border-radius: 50%;
 }
 
 .result-info {
@@ -545,6 +575,21 @@ svg {
   text-align: left;
 }
 
+.channel-link {
+  display: inline-block;
+  padding: 7px 10px;
+  border: 1px solid #e6b5c2;
+  border-radius: 13px;
+  background: #f8dce2;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.channel-link:hover {
+  border-color: var(--accent);
+}
+
 .empty-state {
   color: #875d72;
   padding: 12px 0;
@@ -578,6 +623,11 @@ svg {
   .layout:not(.has-video) .function-panel {
     flex: initial;
     display: block;
+  }
+
+  .layout.has-video .tiles {
+    flex: initial;
+    grid-template-rows: auto;
   }
 
   .layout:not(.has-video) .tiles {
@@ -776,6 +826,12 @@ svg {
       Search
     </button>
 
+    <p id="artist-search-status" class="muted" role="status"></p>
+    <h3 id="artist-search-heading" hidden>
+      Matching YouTube channels
+    </h3>
+    <div id="artist-search-results" class="view"></div>
+
     <p id="search-status" role="status"></p>
     <div id="search-results" class="view"></div>
   </section>
@@ -918,6 +974,30 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function normalizeSavedArtist(value) {
+  if (typeof value === "string") {
+    const name = value.trim();
+    return name
+      ? { channelId: "", name, thumbnailUrl: "" }
+      : null;
+  }
+
+  if (!value || typeof value.name !== "string") return null;
+  const name = value.name.trim();
+  if (!name) return null;
+
+  return {
+    channelId: typeof value.channelId === "string" ? value.channelId : "",
+    name,
+    thumbnailUrl:
+      typeof value.thumbnailUrl === "string" ? value.thumbnailUrl : "",
+    description:
+      typeof value.description === "string"
+        ? value.description.slice(0, 160)
+        : ""
+  };
+}
+
 let userDataLoadError = "";
 
 function loadUserData() {
@@ -948,7 +1028,7 @@ function loadUserData() {
         ? stored.likedSongs
         : [],
       artists: Array.isArray(stored.artists)
-        ? stored.artists
+        ? stored.artists.map(normalizeSavedArtist).filter(Boolean)
         : [],
       playlists: playlists.map(playlist => ({
         id: playlist.id || createId(),
@@ -973,6 +1053,7 @@ let userData = loadUserData();
 let activeLibraryView = "songs";
 let activePlaylistId = null;
 let searchItems = [];
+let artistSearchItems = [];
 let recommendationItems = [];
 let recommendationSignature = "";
 let recommendationLoading = false;
@@ -1007,7 +1088,11 @@ function showPage(page) {
   }
 
   if (page === "library") drawLibrary();
-  if (page === "find" && searchItems.length) {
+  if (
+    page === "find" &&
+    (searchItems.length || artistSearchItems.length)
+  ) {
+    drawArtistSearchResults();
     drawSearchResults();
   }
   if (page === "recommendations") loadRecommendations();
@@ -1120,15 +1205,25 @@ function toggleTrackCollection(collectionName, item) {
   return true;
 }
 
-function toggleSavedArtist(name) {
-  const artist = name.trim();
+function toggleSavedArtist(value) {
+  const artist = normalizeSavedArtist(value);
   if (!artist) return false;
 
-  const existingIndex = userData.artists.findIndex(
-    saved => saved.toLowerCase() === artist.toLowerCase()
+  const existingIndex = userData.artists.findIndex(saved =>
+    saved.channelId && artist.channelId
+      ? saved.channelId === artist.channelId
+      : saved.name.toLowerCase() === artist.name.toLowerCase()
   );
 
   if (existingIndex >= 0) {
+    const existing = userData.artists[existingIndex];
+    if (artist.channelId && !existing.channelId) {
+      userData.artists[existingIndex] = artist;
+      saveUserData();
+      drawLibrary();
+      return true;
+    }
+
     userData.artists.splice(existingIndex, 1);
     saveUserData();
     drawLibrary();
@@ -1139,6 +1234,17 @@ function toggleSavedArtist(name) {
   saveUserData();
   drawLibrary();
   return true;
+}
+
+function isArtistSaved(value) {
+  const artist = normalizeSavedArtist(value);
+  if (!artist) return false;
+
+  return userData.artists.some(saved =>
+    saved.channelId && artist.channelId
+      ? saved.channelId === artist.channelId
+      : saved.name.toLowerCase() === artist.name.toLowerCase()
+  );
 }
 
 function addTrackToPlaylist(playlistId, item) {
@@ -1318,28 +1424,6 @@ function renderTrackActions(container, track, options = {}, index = 0) {
     }
   }
 
-  if (options.artist) {
-    const artistName = track.snippet.channelTitle;
-    const isSaved = userData.artists.some(
-      name => name.toLowerCase() === artistName.toLowerCase()
-    );
-    const button = makeActionButton(
-      isSaved ? "Artist saved" : "Save artist",
-      isSaved ? "Remove saved artist" : "Save artist",
-      () => {
-        const saved = toggleSavedArtist(artistName);
-        button.textContent = saved ? "Artist saved" : "Save artist";
-        button.title = saved
-          ? "Remove saved artist"
-          : "Save artist";
-        button.setAttribute("aria-label", button.title);
-        button.setAttribute("aria-pressed", String(saved));
-      },
-      isSaved
-    );
-    container.append(button);
-  }
-
   if (options.playlist) {
     const select = document.createElement("select");
     select.className = "playlist-select";
@@ -1439,7 +1523,6 @@ function renderTrackList(container, sourceItems, options = {}) {
     if (
       options.heart ||
       options.save ||
-      options.artist ||
       options.playlist ||
       options.onRemove
     ) {
@@ -1463,7 +1546,6 @@ function renderPlayerActions(track) {
     heart: true,
     save: true,
     saveDestination: true,
-    artist: true,
     statusElement: $("player-action-status")
   });
 }
@@ -1472,6 +1554,69 @@ function drawSearchResults() {
   renderTrackList($("search-results"), searchItems, {
     emptyMessage: "No results found."
   });
+}
+
+function drawArtistSearchResults() {
+  const container = $("artist-search-results");
+  container.replaceChildren();
+  $("artist-search-heading").hidden = !artistSearchItems.length;
+
+  for (const artist of artistSearchItems) {
+    const row = document.createElement("div");
+    row.className = "result";
+
+    const link = document.createElement("a");
+    link.className = "result-main result-channel-link";
+    link.href =
+      `https://www.youtube.com/channel/${encodeURIComponent(artist.channelId)}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+
+    if (artist.thumbnailUrl) {
+      const image = document.createElement("img");
+      image.className = "channel-avatar";
+      image.src = artist.thumbnailUrl;
+      image.alt = "";
+      link.append(image);
+    }
+
+    const info = document.createElement("span");
+    info.className = "result-info";
+
+    const name = document.createElement("strong");
+    name.className = "result-title";
+    name.textContent = artist.name;
+
+    const type = document.createElement("span");
+    type.className = "result-artist muted";
+    type.textContent = artist.description || "YouTube channel";
+    type.title = artist.description;
+
+    info.append(name, type);
+    link.append(info);
+    row.append(link);
+
+    const actions = document.createElement("div");
+    actions.className = "result-actions";
+    const saved = isArtistSaved(artist);
+    const button = makeActionButton(
+      saved ? "Artist saved" : "Save artist",
+      saved ? "Remove saved artist" : "Save artist",
+      () => {
+        const isSaved = toggleSavedArtist(artist);
+        button.textContent = isSaved ? "Artist saved" : "Save artist";
+        button.title = isSaved
+          ? "Remove saved artist"
+          : "Save artist";
+        button.setAttribute("aria-label", button.title);
+        button.setAttribute("aria-pressed", String(isSaved));
+      },
+      saved
+    );
+    actions.append(button);
+    row.append(actions);
+    container.append(row);
+  }
 }
 
 function createPlaylist() {
@@ -1664,7 +1809,7 @@ function drawArtists() {
     const empty = document.createElement("p");
     empty.className = "empty-state";
     empty.textContent =
-      "Select a song, then save its artist from the player controls.";
+      "Search for an artist, then save a matching YouTube channel.";
     list.append(empty);
     return;
   }
@@ -1676,26 +1821,40 @@ function drawArtists() {
     const search = document.createElement("button");
     search.type = "button";
     search.className = "playlist-open";
-    search.textContent = artist;
+    search.textContent = artist.name;
     search.addEventListener("click", () => {
       showPage("find");
-      $("query").value = artist;
+      $("query").value = artist.name;
       searchSongs();
     });
 
+    if (artist.channelId) {
+      const channelLink = document.createElement("a");
+      channelLink.className = "channel-link";
+      channelLink.href =
+        `https://www.youtube.com/channel/${encodeURIComponent(artist.channelId)}`;
+      channelLink.target = "_blank";
+      channelLink.rel = "noopener noreferrer";
+      channelLink.textContent = "Open channel";
+      row.append(channelLink);
+    }
+
     const remove = makeActionButton(
       "Remove",
-      `Remove ${artist} from saved artists`,
+      `Remove ${artist.name} from saved artists`,
       () => {
         userData.artists = userData.artists.filter(
-          name => name !== artist
+          saved => artist.channelId
+            ? saved.channelId !== artist.channelId
+            : saved.name.toLowerCase() !== artist.name.toLowerCase()
         );
         saveUserData();
         drawLibrary();
       }
     );
 
-    row.append(search, remove);
+    row.prepend(search);
+    row.append(remove);
     list.append(row);
   }
 }
@@ -2214,48 +2373,85 @@ window.setInterval(updatePlayerProgress, 500);
 async function searchSongs() {
   const query = $("query").value.trim();
   const status = $("search-status");
+  const artistStatus = $("artist-search-status");
   const results = $("search-results");
+  const artistResults = $("artist-search-results");
 
   if (!query) {
     status.textContent = "Enter a song or artist.";
+    artistStatus.textContent = "";
     return;
   }
 
-  status.textContent = "Searching…";
+  status.textContent = "Searching for songs…";
+  artistStatus.textContent = "Searching YouTube channels…";
   results.replaceChildren();
+  artistResults.replaceChildren();
+  $("artist-search-heading").hidden = true;
   searchItems = [];
+  artistSearchItems = [];
   $("search-button").disabled = true;
   recordSearch(query);
 
   try {
-    const response = await fetch(
-      "/api/search?q=" + encodeURIComponent(query)
-    );
+    const queryString = encodeURIComponent(query);
+    const fetchData = async endpoint => {
+      const response = await fetch(endpoint);
+      let data;
 
-    let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("The server returned an invalid response.");
+      }
 
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error("The server returned an invalid response.");
+      if (!response.ok) {
+        throw new Error(data?.error?.message || "Search is unavailable.");
+      }
+      return data;
+    };
+
+    const [videoResult, artistResult] = await Promise.allSettled([
+      fetchData(`/api/search?q=${queryString}`),
+      fetchData(`/api/artists?q=${queryString}`)
+    ]);
+
+    if (videoResult.status === "fulfilled") {
+      const items = Array.isArray(videoResult.value.items)
+        ? videoResult.value.items
+        : [];
+      searchItems = items.map(trackFromItem).filter(Boolean);
+      drawSearchResults();
+      status.textContent = searchItems.length ? "" : "No songs found.";
+    } else {
+      status.textContent =
+        videoResult.reason instanceof Error
+          ? videoResult.reason.message
+          : "Song search is unavailable.";
     }
 
-    if (!response.ok) {
-      throw new Error(
-        data?.error?.message || "Search is unavailable."
-      );
+    if (artistResult.status === "fulfilled") {
+      const items = Array.isArray(artistResult.value.items)
+        ? artistResult.value.items
+        : [];
+      artistSearchItems = items
+        .map(item => normalizeSavedArtist({
+          channelId: item.channelId,
+          name: item.title,
+          thumbnailUrl: item.thumbnailUrl,
+          description: item.description
+        }))
+        .filter(artist => artist && artist.channelId);
+      drawArtistSearchResults();
+      artistStatus.textContent = artistSearchItems.length
+        ? ""
+        : "No matching YouTube channels found.";
+    } else {
+      artistStatus.textContent =
+        artistResult.reason instanceof Error
+          ? artistResult.reason.message
+          : "Artist channel search is unavailable.";
     }
-
-    const items = Array.isArray(data.items) ? data.items : [];
-    searchItems = items.map(trackFromItem).filter(Boolean);
-    drawSearchResults();
-    status.textContent = items.length ? "" : "No results found.";
-
-  } catch (error) {
-    status.textContent =
-      error instanceof Error
-        ? error.message
-        : "Search is unavailable.";
   } finally {
     $("search-button").disabled = false;
   }
