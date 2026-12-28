@@ -61,9 +61,33 @@ h1, h2, h3, p {
 
 .layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
+}
+
+.player {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.function-panel {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.layout:not(.has-video) .function-panel {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+
+#player-area {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
 }
 
 .panel {
@@ -214,7 +238,8 @@ button {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
@@ -260,7 +285,6 @@ svg {
 
 .video {
   position: relative;
-  margin-top: 20px;
   background: #30252d;
   border-radius: 16px;
   aspect-ratio: 16 / 9;
@@ -292,12 +316,19 @@ svg {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
+.layout:not(.has-video) .tiles {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+
 .tile {
-  aspect-ratio: 1;
+  min-height: 0;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: #f5e3eb;
@@ -305,13 +336,11 @@ svg {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  font-weight: 650;
 }
 
 .tile svg {
-  width: 32px;
-  height: 32px;
+  width: 42px;
+  height: 42px;
   color: var(--accent);
 }
 
@@ -330,33 +359,124 @@ svg {
   gap: 14px;
 }
 
-.folder-list {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .result {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
+  justify-content: space-between;
+  gap: 10px;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fffdfa;
-  text-align: left;
 }
 
 .result:hover {
   border-color: var(--accent);
 }
 
-.result img {
+.result-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.result-main img {
   width: 100px;
+  flex: 0 0 100px;
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: 9px;
+}
+
+.result-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.result-title,
+.result-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result-artist {
+  white-space: nowrap;
+}
+
+.result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.result-actions button,
+.result-actions select,
+.library-tabs button,
+.playlist-card button {
+  padding: 7px 10px;
+  font-size: 14px;
+}
+
+.result-actions [aria-pressed="true"],
+.library-tabs [aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+
+.playlist-select {
+  max-width: 180px;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px;
+  background: #fffdfa;
+}
+
+.library-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.library-section {
+  display: grid;
+  gap: 12px;
+}
+
+.playlist-detail-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.playlist-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fffdfa;
+}
+
+.playlist-card .playlist-open {
+  flex: 1;
+  text-align: left;
+}
+
+.empty-state {
+  color: #875d72;
+  padding: 12px 0;
 }
 
 [hidden] {
@@ -368,12 +488,57 @@ svg {
     grid-template-columns: 1fr;
   }
 
+  .player,
+  #player-area,
+  .function-panel,
+  .layout:not(.has-video) .function-panel {
+    grid-column: 1;
+  }
+
+  .player {
+    grid-row: 1;
+  }
+
+  #player-area {
+    grid-row: 2;
+  }
+
+  .layout.has-video .function-panel {
+    grid-row: 3;
+  }
+
+  .layout:not(.has-video) .function-panel {
+    grid-row: 2;
+    align-self: auto;
+    display: block;
+  }
+
+  .layout:not(.has-video) .tiles {
+    flex: initial;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .tile {
+    min-height: 96px;
+  }
+
   main {
     padding: 16px 10px;
   }
 
   .panel {
     padding: 16px;
+  }
+
+  .result {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .result-actions {
+    justify-content: flex-start;
+    width: 100%;
   }
 }
 
@@ -393,7 +558,7 @@ svg {
   <h1>Vinyl Room</h1>
 </header>
 
-<div class="layout">
+<div class="layout" id="app-layout">
 
 <section class="panel player">
   <h2>Now playing</h2>
@@ -454,20 +619,20 @@ svg {
     ></button>
   </div>
 
-  <div class="video" id="player-area" hidden>
-    <button
-      class="close-video"
-      id="close-video"
-      type="button"
-      aria-label="Close video player"
-      title="Close video"
-    >×</button>
-    <div id="youtube-player"></div>
-  </div>
 </section>
 
-<section class="panel">
+<div class="video" id="player-area" hidden>
+  <button
+    class="close-video"
+    id="close-video"
+    type="button"
+    aria-label="Close video player"
+    title="Close video"
+  >×</button>
+  <div id="youtube-player"></div>
+</div>
 
+<section class="panel function-panel">
   <nav class="nav">
     <button data-page="home" aria-pressed="true">
       Home
@@ -476,35 +641,29 @@ svg {
 
   <div class="tiles" id="home">
 
-    <button class="tile" data-page="find">
-      <svg viewBox="0 0 24 24">
+    <button class="tile" data-page="find" aria-label="Search" title="Search">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="10" cy="10" r="6"/>
         <path d="M15 15l7 7"/>
       </svg>
-      Find a song
     </button>
 
-    <button class="tile" data-page="recommendations">
-      <svg viewBox="0 0 24 24">
+    <button
+      class="tile"
+      data-page="recommendations"
+      aria-label="For You"
+      title="For You"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>
       </svg>
-      Recommendations
     </button>
 
-    <button class="tile" data-page="library">
-      <svg viewBox="0 0 24 24">
+    <button class="tile" data-page="library" aria-label="Library" title="Library">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 4v16m5-16v16m5-16v16m3-15 4 15"/>
       </svg>
-      Library
     </button>
-
-    <button class="tile" data-page="saved">
-      <svg viewBox="0 0 24 24">
-        <path d="M12 21S2 14 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6-10 13-10 13z"/>
-      </svg>
-      Saved
-    </button>
-
   </div>
 
   <section id="find" class="view" hidden>
@@ -527,17 +686,62 @@ svg {
   </section>
 
   <section id="recommendations" class="view" hidden>
-    <h2>Recommendations</h2>
+    <h2>For You</h2>
+    <p class="muted" id="recommendation-status" role="status"></p>
+    <button
+      id="refresh-recommendations"
+      type="button"
+      aria-label="Refresh recommendations"
+    >
+      Refresh
+    </button>
+    <div id="recommendation-results" class="view"></div>
   </section>
 
   <section id="library" class="view" hidden>
     <h2>Library</h2>
-  </section>
+    <p class="muted" id="library-status" role="status"></p>
 
-  <section id="saved" class="view" hidden>
-    <h2>Saved</h2>
-    <button id="new-folder">+ New folder</button>
-    <div class="folder-list" id="folder-list"></div>
+    <div id="library-main" class="library-section">
+      <div class="library-tabs" role="tablist" aria-label="Library">
+        <button type="button" data-library-view="songs" aria-pressed="true">
+          Saved songs
+        </button>
+        <button type="button" data-library-view="artists" aria-pressed="false">
+          Saved artists
+        </button>
+        <button type="button" data-library-view="hearted" aria-pressed="false">
+          Hearted songs
+        </button>
+      </div>
+
+      <section id="library-songs" class="library-section">
+        <h3>Playlists</h3>
+        <button id="new-playlist" type="button">+ New playlist</button>
+        <div id="playlist-list" class="view"></div>
+        <h3>All saved songs</h3>
+        <div id="saved-songs" class="view"></div>
+      </section>
+
+      <section id="library-artists" class="library-section" hidden>
+        <h3>Saved artists</h3>
+        <div id="saved-artists" class="view"></div>
+      </section>
+
+      <section id="library-hearted" class="library-section" hidden>
+        <h3>Hearted songs</h3>
+        <div id="hearted-songs" class="view"></div>
+      </section>
+    </div>
+
+    <section id="playlist-detail" class="library-section" hidden>
+      <button id="back-to-library" type="button">← Back to Library</button>
+      <h3 id="playlist-title"></h3>
+      <div class="playlist-detail-actions">
+        <button id="rename-playlist" type="button">Rename playlist</button>
+      </div>
+      <div id="playlist-songs" class="view"></div>
+    </section>
   </section>
 
 </section>
@@ -628,65 +832,780 @@ $("repeat").onclick = () => {
   updateTrackControls();
 };
 
-const pages = [
-  "home", "find", "recommendations", "library", "saved"
-];
+const pages = ["home", "find", "recommendations", "library"];
+const emptyUserData = () => ({
+  savedSongs: [],
+  likedSongs: [],
+  artists: [],
+  playlists: [],
+  searches: [],
+  plays: []
+});
 
-for (const button of document.querySelectorAll("[data-page]")) {
-  button.onclick = () => {
-    const page = button.dataset.page;
-
-    for (const p of pages) {
-      $(p).hidden = p !== page;
-    }
-
-    $("home").querySelectorAll("button");
-  };
+function createId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-let folders = [];
+let userDataLoadError = "";
 
-try {
-  folders = JSON.parse(
-    localStorage.getItem("vinyl-room-folders") || "[]"
-  );
+function loadUserData() {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem("vinyl-room-data") || "{}"
+    );
+    const legacyFolders = JSON.parse(
+      localStorage.getItem("vinyl-room-folders") || "[]"
+    );
+    const playlists = Array.isArray(stored.playlists)
+      ? stored.playlists
+      : Array.isArray(legacyFolders)
+        ? legacyFolders.map(name => ({
+            id: createId(),
+            name: String(name).slice(0, 40),
+            songs: []
+          }))
+        : [];
 
-  if (!Array.isArray(folders)) folders = [];
-} catch {
-  folders = [];
-}
-
-function drawFolders() {
-  $("folder-list").replaceChildren();
-
-  for (const folder of folders) {
-    const button = document.createElement("button");
-    button.textContent = "▱ " + folder;
-    $("folder-list").append(button);
+    return {
+      ...emptyUserData(),
+      ...stored,
+      savedSongs: Array.isArray(stored.savedSongs)
+        ? stored.savedSongs
+        : [],
+      likedSongs: Array.isArray(stored.likedSongs)
+        ? stored.likedSongs
+        : [],
+      artists: Array.isArray(stored.artists)
+        ? stored.artists
+        : [],
+      playlists: playlists.map(playlist => ({
+        id: playlist.id || createId(),
+        name: String(playlist.name || "Untitled playlist").slice(0, 40),
+        songs: Array.isArray(playlist.songs) ? playlist.songs : []
+      })),
+      searches: Array.isArray(stored.searches)
+        ? stored.searches
+        : [],
+      plays: Array.isArray(stored.plays)
+        ? stored.plays
+        : []
+    };
+  } catch {
+    userDataLoadError =
+      "Saved data could not be loaded from this browser.";
+    return emptyUserData();
   }
 }
 
-$("new-folder").onclick = () => {
-  const name = prompt("Folder name")?.trim();
-  if (!name) return;
+let userData = loadUserData();
+let activeLibraryView = "songs";
+let activePlaylistId = null;
+let searchItems = [];
+let recommendationItems = [];
+let recommendationSignature = "";
+let recommendationLoading = false;
+let pendingPlaybackLog = false;
 
-  folders.push(name.slice(0, 40));
-
+function saveUserData() {
   try {
     localStorage.setItem(
-      "vinyl-room-folders",
-      JSON.stringify(folders)
+      "vinyl-room-data",
+      JSON.stringify(userData)
     );
-  } catch {}
+    return true;
+  } catch {
+    const message = "Could not save your library in this browser.";
+    $("library-status").textContent = message;
+    $("recommendation-status").textContent = message;
+    $("search-status").textContent = message;
+    return false;
+  }
+}
 
-  drawFolders();
-};
+function showPage(page) {
+  for (const name of pages) {
+    $(name).hidden = name !== page;
+  }
+
+  for (const button of document.querySelectorAll("[data-page]")) {
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.page === page)
+    );
+  }
+
+  if (page === "library") drawLibrary();
+  if (page === "find" && searchItems.length) {
+    drawSearchResults();
+  }
+  if (page === "recommendations") loadRecommendations();
+}
+
+for (const button of document.querySelectorAll("[data-page]")) {
+  button.addEventListener("click", () => {
+    showPage(button.dataset.page);
+  });
+}
 
 function decodeTitle(value) {
   const element = document.createElement("textarea");
   element.innerHTML = value;
   return element.value;
 }
+
+function trackFromItem(item) {
+  const videoId = item?.id?.videoId || item?.videoId;
+  if (!videoId) return null;
+
+  const snippet = item.snippet || {};
+  return {
+    id: { videoId },
+    snippet: {
+      title: snippet.title || item.title || "Untitled video",
+      channelTitle: snippet.channelTitle || item.channelTitle || "Unknown artist",
+      thumbnails: {
+        medium: {
+          url:
+            snippet.thumbnails?.medium?.url ||
+            item.thumbnailUrl ||
+            ""
+        }
+      }
+    }
+  };
+}
+
+function trackId(item) {
+  return item?.id?.videoId || item?.videoId || "";
+}
+
+function recordSearch(query) {
+  userData.searches.unshift({
+    query,
+    timestamp: Date.now()
+  });
+  userData.searches = userData.searches.slice(0, 20);
+  recommendationSignature = "";
+  saveUserData();
+}
+
+function recordListening(item) {
+  const track = trackFromItem(item);
+  if (!track) return;
+
+  const id = trackId(track);
+  let historyItem = userData.plays.find(play => play.videoId === id);
+
+  if (historyItem) {
+    historyItem.count += 1;
+    historyItem.title = track.snippet.title;
+    historyItem.channelTitle = track.snippet.channelTitle;
+    historyItem.thumbnailUrl = track.snippet.thumbnails.medium.url;
+    historyItem.timestamp = Date.now();
+  } else {
+    historyItem = {
+      videoId: id,
+      title: track.snippet.title,
+      channelTitle: track.snippet.channelTitle,
+      thumbnailUrl: track.snippet.thumbnails.medium.url,
+      count: 1,
+      timestamp: Date.now()
+    };
+    userData.plays.unshift(historyItem);
+  }
+
+  userData.plays.sort((a, b) => b.timestamp - a.timestamp);
+  userData.plays = userData.plays.slice(0, 50);
+  recommendationSignature = "";
+  saveUserData();
+}
+
+function toggleTrackCollection(collectionName, item) {
+  const track = trackFromItem(item);
+  if (!track) return false;
+
+  const collection = userData[collectionName];
+  const existingIndex = collection.findIndex(
+    saved => trackId(saved) === trackId(track)
+  );
+
+  if (existingIndex >= 0) {
+    collection.splice(existingIndex, 1);
+    if (collectionName === "likedSongs") {
+      recommendationSignature = "";
+    }
+    saveUserData();
+    drawLibrary();
+    return false;
+  }
+
+  collection.unshift(track);
+  if (collectionName === "likedSongs") {
+    recommendationSignature = "";
+  }
+  saveUserData();
+  drawLibrary();
+  return true;
+}
+
+function toggleSavedArtist(name) {
+  const artist = name.trim();
+  if (!artist) return false;
+
+  const existingIndex = userData.artists.findIndex(
+    saved => saved.toLowerCase() === artist.toLowerCase()
+  );
+
+  if (existingIndex >= 0) {
+    userData.artists.splice(existingIndex, 1);
+    saveUserData();
+    drawLibrary();
+    return false;
+  }
+
+  userData.artists.unshift(artist);
+  saveUserData();
+  drawLibrary();
+  return true;
+}
+
+function addTrackToPlaylist(playlistId, item) {
+  const playlistItem = userData.playlists.find(
+    playlist => playlist.id === playlistId
+  );
+  const track = trackFromItem(item);
+  if (!playlistItem || !track) return false;
+
+  if (playlistItem.songs.some(song => trackId(song) === trackId(track))) {
+    return false;
+  }
+
+  playlistItem.songs.unshift(track);
+  saveUserData();
+  drawLibrary();
+  return true;
+}
+
+function makeActionButton(label, title, action, pressed) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.title = title;
+  button.setAttribute("aria-label", title);
+  if (pressed !== undefined) {
+    button.setAttribute("aria-pressed", String(pressed));
+  }
+  button.addEventListener("click", action);
+  return button;
+}
+
+function renderTrackList(container, sourceItems, options = {}) {
+  container.replaceChildren();
+  const tracks = sourceItems.map(trackFromItem).filter(Boolean);
+
+  if (!tracks.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = options.emptyMessage || "Nothing here yet.";
+    container.append(empty);
+    return;
+  }
+
+  tracks.forEach((track, index) => {
+    const row = document.createElement("div");
+    row.className = "result";
+
+    const playButton = document.createElement("button");
+    playButton.type = "button";
+    playButton.className = "result-main";
+    playButton.addEventListener("click", () => {
+      playlist = tracks;
+      playTrackAt(index);
+    });
+
+    const image = document.createElement("img");
+    image.src = track.snippet.thumbnails.medium.url;
+    image.alt = "";
+
+    const info = document.createElement("span");
+    info.className = "result-info";
+
+    const title = document.createElement("strong");
+    title.className = "result-title";
+    title.textContent = decodeTitle(track.snippet.title);
+
+    const artist = document.createElement("span");
+    artist.className = "result-artist muted";
+    artist.textContent = decodeTitle(track.snippet.channelTitle);
+
+    info.append(title, artist);
+    playButton.append(image, info);
+    row.append(playButton);
+
+    if (
+      options.heart ||
+      options.save ||
+      options.artist ||
+      options.playlist ||
+      options.onRemove
+    ) {
+      const actions = document.createElement("div");
+      actions.className = "result-actions";
+      const id = trackId(track);
+
+      if (options.heart) {
+        const liked = userData.likedSongs.some(
+          item => trackId(item) === id
+        );
+        const button = makeActionButton(
+          liked ? "♥" : "♡",
+          liked ? "Remove from hearted songs" : "Heart song",
+          () => {
+            const isLiked = toggleTrackCollection("likedSongs", track);
+            button.textContent = isLiked ? "♥" : "♡";
+            button.title = isLiked
+              ? "Remove from hearted songs"
+              : "Heart song";
+            button.setAttribute("aria-label", button.title);
+            button.setAttribute("aria-pressed", String(isLiked));
+          },
+          liked
+        );
+        actions.append(button);
+      }
+
+      if (options.save) {
+        const saved = userData.savedSongs.some(
+          item => trackId(item) === id
+        );
+        const button = makeActionButton(
+          saved ? "Saved" : "Save",
+          saved ? "Remove from saved songs" : "Save song",
+          () => {
+            const isSaved = toggleTrackCollection("savedSongs", track);
+            button.textContent = isSaved ? "Saved" : "Save";
+            button.title = isSaved
+              ? "Remove from saved songs"
+              : "Save song";
+            button.setAttribute("aria-label", button.title);
+            button.setAttribute("aria-pressed", String(isSaved));
+          },
+          saved
+        );
+        actions.append(button);
+      }
+
+      if (options.artist) {
+        const artistName = track.snippet.channelTitle;
+        const isSaved = userData.artists.some(
+          name => name.toLowerCase() === artistName.toLowerCase()
+        );
+        const button = makeActionButton(
+          isSaved ? "Artist saved" : "Save artist",
+          isSaved ? "Remove saved artist" : "Save artist",
+          () => {
+            const saved = toggleSavedArtist(artistName);
+            button.textContent = saved ? "Artist saved" : "Save artist";
+            button.title = saved
+              ? "Remove saved artist"
+              : "Save artist";
+            button.setAttribute("aria-label", button.title);
+            button.setAttribute("aria-pressed", String(saved));
+          },
+          isSaved
+        );
+        actions.append(button);
+      }
+
+      if (options.playlist) {
+        const select = document.createElement("select");
+        select.className = "playlist-select";
+        select.setAttribute(
+          "aria-label",
+          `Add ${track.snippet.title} to a playlist`
+        );
+
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = userData.playlists.length
+          ? "Add to playlist…"
+          : "Create a playlist first";
+        placeholder.selected = true;
+        select.append(placeholder);
+
+        for (const playlistItem of userData.playlists) {
+          const option = document.createElement("option");
+          option.value = playlistItem.id;
+          option.textContent = playlistItem.name;
+          select.append(option);
+        }
+
+        select.disabled = userData.playlists.length === 0;
+        select.addEventListener("change", () => {
+          if (!select.value) return;
+          const added = addTrackToPlaylist(select.value, track);
+          $("library-status").textContent = added
+            ? "Song added to playlist."
+            : "This song is already in that playlist.";
+          select.value = "";
+        });
+        actions.append(select);
+      }
+
+      if (options.onRemove) {
+        actions.append(
+          makeActionButton("Remove", "Remove song", () => {
+            options.onRemove(track, index);
+          })
+        );
+      }
+
+      row.append(actions);
+    }
+
+    container.append(row);
+  });
+}
+
+function drawSearchResults() {
+  renderTrackList($("search-results"), searchItems, {
+    heart: true,
+    save: true,
+    artist: true,
+    playlist: true,
+    emptyMessage: "No results found."
+  });
+}
+
+function createPlaylist() {
+  const name = prompt("Playlist name")?.trim();
+  if (!name) return;
+
+  userData.playlists.unshift({
+    id: createId(),
+    name: name.slice(0, 40),
+    songs: []
+  });
+  saveUserData();
+  drawLibrary();
+}
+
+function openPlaylist(playlistId) {
+  activeLibraryView = "songs";
+  activePlaylistId = playlistId;
+  drawLibrary();
+}
+
+function renamePlaylist(playlistId) {
+  const playlistItem = userData.playlists.find(
+    item => item.id === playlistId
+  );
+  if (!playlistItem) return;
+
+  const name = prompt("Rename playlist", playlistItem.name)?.trim();
+  if (!name) return;
+
+  playlistItem.name = name.slice(0, 40);
+  saveUserData();
+  drawLibrary();
+}
+
+function deletePlaylist(playlistId) {
+  const playlistItem = userData.playlists.find(
+    item => item.id === playlistId
+  );
+  if (!playlistItem) return;
+
+  if (!confirm(`Delete the playlist "${playlistItem.name}"?`)) return;
+
+  userData.playlists = userData.playlists.filter(
+    item => item.id !== playlistId
+  );
+  if (activePlaylistId === playlistId) activePlaylistId = null;
+  saveUserData();
+  drawLibrary();
+}
+
+function drawPlaylists() {
+  const list = $("playlist-list");
+  list.replaceChildren();
+
+  if (!userData.playlists.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "Create a playlist to organize songs.";
+    list.append(empty);
+    return;
+  }
+
+  for (const playlistItem of userData.playlists) {
+    const card = document.createElement("div");
+    card.className = "playlist-card";
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "playlist-open";
+    open.textContent =
+      `▱ ${playlistItem.name} · ${playlistItem.songs.length} songs`;
+    open.addEventListener("click", () => openPlaylist(playlistItem.id));
+
+    const rename = makeActionButton(
+      "Rename",
+      `Rename ${playlistItem.name}`,
+      () => renamePlaylist(playlistItem.id)
+    );
+    const remove = makeActionButton(
+      "Delete",
+      `Delete ${playlistItem.name}`,
+      () => deletePlaylist(playlistItem.id)
+    );
+
+    card.append(open, rename, remove);
+    list.append(card);
+  }
+}
+
+function drawArtists() {
+  const list = $("saved-artists");
+  list.replaceChildren();
+
+  if (!userData.artists.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "Save an artist from a search result to see them here.";
+    list.append(empty);
+    return;
+  }
+
+  for (const artist of userData.artists) {
+    const row = document.createElement("div");
+    row.className = "playlist-card";
+
+    const search = document.createElement("button");
+    search.type = "button";
+    search.className = "playlist-open";
+    search.textContent = artist;
+    search.addEventListener("click", () => {
+      showPage("find");
+      $("query").value = artist;
+      searchSongs();
+    });
+
+    const remove = makeActionButton(
+      "Remove",
+      `Remove ${artist} from saved artists`,
+      () => {
+        userData.artists = userData.artists.filter(
+          name => name !== artist
+        );
+        saveUserData();
+        drawLibrary();
+      }
+    );
+
+    row.append(search, remove);
+    list.append(row);
+  }
+}
+
+function drawLibrary() {
+  if (userDataLoadError) {
+    $("library-status").textContent = userDataLoadError;
+  }
+
+  $("library-songs").hidden =
+    activeLibraryView !== "songs" || Boolean(activePlaylistId);
+  $("library-artists").hidden = activeLibraryView !== "artists";
+  $("library-hearted").hidden = activeLibraryView !== "hearted";
+  $("playlist-detail").hidden =
+    activeLibraryView !== "songs" || !activePlaylistId;
+
+  for (const button of document.querySelectorAll("[data-library-view]")) {
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.libraryView === activeLibraryView)
+    );
+  }
+
+  drawPlaylists();
+  drawArtists();
+  renderTrackList($("saved-songs"), userData.savedSongs, {
+    heart: true,
+    playlist: true,
+    onRemove(track) {
+      toggleTrackCollection("savedSongs", track);
+    },
+    emptyMessage: "Save songs from search results to build your library."
+  });
+  renderTrackList($("hearted-songs"), userData.likedSongs, {
+    save: true,
+    playlist: true,
+    heart: true,
+    emptyMessage: "Heart songs to help shape your recommendations."
+  });
+
+  if (activePlaylistId) {
+    const playlistItem = userData.playlists.find(
+      item => item.id === activePlaylistId
+    );
+
+    if (!playlistItem) {
+      activePlaylistId = null;
+      drawLibrary();
+      return;
+    }
+
+    $("playlist-title").textContent = playlistItem.name;
+    renderTrackList($("playlist-songs"), playlistItem.songs, {
+      heart: true,
+      save: true,
+      onRemove(track) {
+        playlistItem.songs = playlistItem.songs.filter(
+          song => trackId(song) !== trackId(track)
+        );
+        saveUserData();
+        drawLibrary();
+      },
+      emptyMessage: "Add songs to this playlist from search results."
+    });
+  }
+}
+
+for (const button of document.querySelectorAll("[data-library-view]")) {
+  button.addEventListener("click", () => {
+    activeLibraryView = button.dataset.libraryView;
+    activePlaylistId = null;
+    drawLibrary();
+  });
+}
+
+$("new-playlist").addEventListener("click", createPlaylist);
+$("back-to-library").addEventListener("click", () => {
+  activePlaylistId = null;
+  drawLibrary();
+});
+$("rename-playlist").addEventListener("click", () => {
+  if (activePlaylistId) renamePlaylist(activePlaylistId);
+});
+
+function recommendationQuery() {
+  const scores = new Map();
+  const addSeed = (value, score) => {
+    const term = String(value || "").trim();
+    if (!term) return;
+    const key = term.toLowerCase();
+    const existing = scores.get(key);
+    if (existing) existing.score += score;
+    else scores.set(key, { term, score });
+  };
+
+  for (const track of userData.likedSongs.slice(0, 8)) {
+    addSeed(track.snippet?.channelTitle, 5);
+    addSeed(track.snippet?.title, 2);
+  }
+
+  for (const play of userData.plays.slice(0, 12)) {
+    const weight = Math.min(5, Number(play.count) || 1) * 2;
+    addSeed(play.channelTitle, weight);
+    addSeed(play.title, weight / 2);
+  }
+
+  for (const [index, search] of userData.searches.slice(0, 8).entries()) {
+    const query = typeof search === "string" ? search : search.query;
+    addSeed(query, Math.max(1, 4 - index * 0.4));
+  }
+
+  const seeds = Array.from(scores.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map(item => item.term);
+
+  return seeds.length
+    ? `music similar to ${seeds.join(" ")}`.slice(0, 150)
+    : "";
+}
+
+async function loadRecommendations(force = false) {
+  const status = $("recommendation-status");
+  const results = $("recommendation-results");
+  const query = recommendationQuery();
+  const signature = JSON.stringify({
+    searches: userData.searches,
+    plays: userData.plays,
+    likedSongs: userData.likedSongs
+  });
+
+  if (!query) {
+    status.textContent =
+      "Search, play, or heart songs to build your recommendations.";
+    results.replaceChildren();
+    return;
+  }
+
+  if (!force && signature === recommendationSignature) {
+    renderTrackList(results, recommendationItems, {
+      heart: true,
+      save: true,
+      artist: true,
+      playlist: true,
+      emptyMessage: "No recommendations found yet."
+    });
+    return;
+  }
+
+  if (recommendationLoading) return;
+  recommendationLoading = true;
+  $("refresh-recommendations").disabled = true;
+  status.textContent = "Finding music based on your activity…";
+  results.replaceChildren();
+
+  try {
+    const response = await fetch(
+      "/api/search?q=" + encodeURIComponent(query)
+    );
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data?.error?.message || "Could not load recommendations."
+      );
+    }
+
+    const previouslyPlayed = new Set(
+      userData.plays.map(play => play.videoId)
+    );
+    const recommendations = Array.isArray(data.items)
+      ? data.items.map(trackFromItem).filter(Boolean)
+      : [];
+    const fresh = recommendations.filter(
+      track => !previouslyPlayed.has(trackId(track))
+    );
+
+    recommendationItems = fresh.length ? fresh : recommendations;
+    recommendationSignature = signature;
+    renderTrackList(results, recommendationItems, {
+      heart: true,
+      save: true,
+      artist: true,
+      playlist: true,
+      emptyMessage: "No recommendations found yet."
+    });
+    status.textContent =
+      "Based on your searches, listening, and hearted songs on this browser.";
+  } catch (error) {
+    status.textContent =
+      error instanceof Error
+        ? error.message
+        : "Could not load recommendations.";
+  } finally {
+    recommendationLoading = false;
+    $("refresh-recommendations").disabled = false;
+  }
+}
+
+$("refresh-recommendations").addEventListener("click", () => {
+  loadRecommendations(true);
+});
 
 function formatTime(seconds) {
   const total = Math.floor(seconds || 0);
@@ -734,12 +1653,15 @@ function chooseRandomTrack() {
 }
 
 function playTrackAt(index) {
-  const item = playlist[index];
-  const videoId = item?.id?.videoId;
+  const item = trackFromItem(playlist[index]);
+  const videoId = trackId(item);
   if (!videoId) return;
 
+  playlist[index] = item;
   currentIndex = index;
   requestedVideoId = videoId;
+  pendingPlaybackLog = true;
+  $("app-layout").classList.add("has-video");
   $("player-area").hidden = false;
   $("title").textContent = decodeTitle(item.snippet.title);
   $("artist").textContent = decodeTitle(item.snippet.channelTitle);
@@ -793,6 +1715,10 @@ function createYouTubePlayer() {
 
         if (event.data === states.PLAYING) {
           setPlaying(true);
+          if (pendingPlaybackLog && playlist[currentIndex]) {
+            recordListening(playlist[currentIndex]);
+            pendingPlaybackLog = false;
+          }
           updatePlayerProgress();
         } else {
           setPlaying(false);
@@ -814,6 +1740,7 @@ function createYouTubePlayer() {
       },
       onError(event) {
         setPlaying(false);
+        pendingPlaybackLog = false;
 
         const messages = {
           2: "YouTube rejected this video ID.",
@@ -899,6 +1826,7 @@ function closePlayer() {
   }
 
   $("player-area").hidden = true;
+  $("app-layout").classList.remove("has-video");
   $("title").textContent = "Choose a song";
   $("artist").textContent = "Vinyl Room";
   $("cover").removeAttribute("src");
@@ -910,6 +1838,7 @@ function closePlayer() {
   playlist = [];
   currentIndex = -1;
   requestedVideoId = "";
+  pendingPlaybackLog = false;
   setPlaying(false);
   updateTrackControls();
 }
@@ -952,7 +1881,9 @@ async function searchSongs() {
 
   status.textContent = "Searching…";
   results.replaceChildren();
+  searchItems = [];
   $("search-button").disabled = true;
+  recordSearch(query);
 
   try {
     const response = await fetch(
@@ -974,39 +1905,9 @@ async function searchSongs() {
     }
 
     const items = Array.isArray(data.items) ? data.items : [];
-
-    for (const [index, item] of items.entries()) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "result";
-      row.addEventListener("click", () => {
-        playlist = items;
-        playTrackAt(index);
-      });
-
-      const img = document.createElement("img");
-      img.src = item.snippet.thumbnails?.medium?.url || "";
-      img.alt = "";
-
-      const info = document.createElement("div");
-
-      const title = document.createElement("h3");
-      title.textContent = decodeTitle(item.snippet.title);
-
-      const channel = document.createElement("p");
-      channel.className = "muted";
-      channel.textContent = decodeTitle(
-        item.snippet.channelTitle
-      );
-
-      info.append(title, channel);
-      row.append(img, info);
-      results.append(row);
-    }
-
-    status.textContent = results.children.length
-      ? ""
-      : "No results found.";
+    searchItems = items.map(trackFromItem).filter(Boolean);
+    drawSearchResults();
+    status.textContent = items.length ? "" : "No results found.";
 
   } catch (error) {
     status.textContent =
@@ -1025,7 +1926,7 @@ $("query").addEventListener("keydown", event => {
 });
 
 modes();
-drawFolders();
+drawLibrary();
 </script>
 
 </body>
