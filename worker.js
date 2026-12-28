@@ -2,8 +2,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const artistSearch = url.pathname === "/api/artists";
+    const thumbnailRequest = url.pathname === "/api/thumbnail";
 
-    if (url.pathname !== "/api/search" && !artistSearch) {
+    if (
+      url.pathname !== "/api/search" &&
+      !artistSearch &&
+      !thumbnailRequest
+    ) {
       return env.ASSETS.fetch(request);
     }
 
@@ -12,6 +17,39 @@ export default {
 
     if (request.method !== "GET") {
       return json({ error: { message: "Method not allowed." } }, 405);
+    }
+
+    if (thumbnailRequest) {
+      const videoId = url.searchParams.get("id") || "";
+      if (!/^[\w-]{11}$/.test(videoId)) {
+        return json({ error: { message: "Enter a valid video ID." } }, 400);
+      }
+
+      try {
+        const response = await fetch(
+          `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+          { cf: { cacheTtl: 86400, cacheEverything: true } }
+        );
+        const contentType = response.headers.get("content-type") || "";
+
+        if (!response.ok || !contentType.startsWith("image/")) {
+          return json({
+            error: { message: "Could not load the artwork thumbnail." }
+          }, 502);
+        }
+
+        return new Response(response.body, {
+          headers: {
+            "Content-Type": contentType,
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff"
+          }
+        });
+      } catch {
+        return json({
+          error: { message: "Could not load the artwork thumbnail." }
+        }, 502);
+      }
     }
 
     const query = url.searchParams.get("q")?.trim();
