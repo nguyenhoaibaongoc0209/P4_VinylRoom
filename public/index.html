@@ -258,11 +258,30 @@ svg {
 }
 
 .video {
+  position: relative;
   margin-top: 20px;
   background: #30252d;
   border-radius: 16px;
   aspect-ratio: 16 / 9;
   border: 1px solid #614454;
+  overflow: hidden;
+}
+
+#youtube-player,
+#youtube-player iframe {
+  width: 100%;
+  height: 100%;
+}
+
+.close-video {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  padding: 5px 10px;
+  color: white;
+  background: #30252dcc;
+  border-color: #ffffff66;
 }
 
 .nav {
@@ -320,10 +339,16 @@ svg {
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #fffdfa;
+  text-align: left;
+}
+
+.result:hover {
+  border-color: var(--accent);
 }
 
 .result img {
@@ -428,7 +453,16 @@ svg {
     ></button>
   </div>
 
-  <div class="video" id="player-area"></div>
+  <div class="video" id="player-area" hidden>
+    <button
+      class="close-video"
+      id="close-video"
+      type="button"
+      aria-label="Close video player"
+      title="Close video"
+    >×</button>
+    <div id="youtube-player"></div>
+  </div>
 </section>
 
 <section class="panel">
@@ -543,6 +577,12 @@ const repeatSVG = (one = false) => `
 
 let shuffle = false;
 let repeatMode = 0;
+let playlist = [];
+let currentIndex = -1;
+let youtubePlayer = null;
+let youtubeApiReady = false;
+let playerReady = false;
+let requestedVideoId = "";
 
 function modes() {
   $("shuffle").innerHTML = shuffleSVG();
@@ -584,6 +624,7 @@ $("shuffle").onclick = () => {
 $("repeat").onclick = () => {
   repeatMode = (repeatMode + 1) % 3;
   modes();
+  updateTrackControls();
 };
 
 const pages = [
@@ -646,6 +687,247 @@ function decodeTitle(value) {
   return element.value;
 }
 
+function formatTime(seconds) {
+  const total = Math.floor(seconds || 0);
+  const minutes = Math.floor(total / 60);
+  const remainingSeconds = String(total % 60).padStart(2, "0");
+  return `${minutes}:${remainingSeconds}`;
+}
+
+function setPlaying(playing) {
+  $("disc").classList.toggle("playing", playing);
+  $("play").textContent = playing ? "❚❚" : "▶";
+  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+}
+
+function updateTrackControls() {
+  const hasTrack = currentIndex >= 0 && playlist.length > 0;
+  $("play").disabled = !hasTrack || !playerReady;
+  $("seek").disabled = !hasTrack || !playerReady;
+  $("prev").disabled = !hasTrack || playlist.length < 2;
+  $("next").disabled = !hasTrack || playlist.length < 2;
+}
+
+function updatePlayerProgress() {
+  if (!youtubePlayer || !playerReady || currentIndex < 0) return;
+
+  const duration = youtubePlayer.getDuration();
+  if (!duration) return;
+
+  const currentTime = youtubePlayer.getCurrentTime();
+  const percent = Math.min(100, currentTime / duration * 100);
+  $("seek").value = String(percent);
+  $("seek").style.setProperty("--pct", `${percent}%`);
+  $("elapsed").textContent = formatTime(currentTime);
+  $("duration").textContent = formatTime(duration);
+}
+
+function chooseRandomTrack() {
+  if (playlist.length < 2) return currentIndex;
+
+  const choices = playlist
+    .map((_, index) => index)
+    .filter(index => index !== currentIndex);
+
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function playTrackAt(index) {
+  const item = playlist[index];
+  const videoId = item?.id?.videoId;
+  if (!videoId) return;
+
+  currentIndex = index;
+  requestedVideoId = videoId;
+  $("player-area").hidden = false;
+  $("title").textContent = decodeTitle(item.snippet.title);
+  $("artist").textContent = decodeTitle(item.snippet.channelTitle);
+
+  const coverUrl = item.snippet.thumbnails?.medium?.url || "";
+  $("cover").src = coverUrl;
+  $("cover").hidden = !coverUrl;
+
+  $("seek").value = "0";
+  $("seek").style.setProperty("--pct", "0%");
+  $("elapsed").textContent = "0:00";
+  $("duration").textContent = "0:00";
+  setPlaying(false);
+  updateTrackControls();
+
+  if (youtubeApiReady) {
+    if (youtubePlayer && playerReady) {
+      youtubePlayer.loadVideoById(videoId);
+    } else {
+      createYouTubePlayer();
+    }
+  } else {
+    loadYouTubeApi();
+  }
+}
+
+function createYouTubePlayer() {
+  if (!youtubeApiReady || !requestedVideoId || youtubePlayer) return;
+
+  youtubePlayer = new window.YT.Player("youtube-player", {
+    width: "100%",
+    height: "100%",
+    playerVars: {
+      autoplay: 1,
+      controls: 1,
+      enablejsapi: 1,
+      playsinline: 1,
+      rel: 0,
+      origin: window.location.origin
+    },
+    events: {
+      onReady(event) {
+        playerReady = true;
+        updateTrackControls();
+        if (requestedVideoId) {
+          event.target.loadVideoById(requestedVideoId);
+        }
+      },
+      onStateChange(event) {
+        const states = window.YT.PlayerState;
+
+        if (event.data === states.PLAYING) {
+          setPlaying(true);
+          updatePlayerProgress();
+        } else {
+          setPlaying(false);
+          updatePlayerProgress();
+
+          if (event.data === states.ENDED) {
+            if (repeatMode === 2) {
+              youtubePlayer.seekTo(0, true);
+              youtubePlayer.playVideo();
+            } else if (shuffle && playlist.length > 1) {
+              playTrackAt(chooseRandomTrack());
+            } else if (currentIndex < playlist.length - 1) {
+              playTrackAt(currentIndex + 1);
+            } else if (repeatMode === 1 && playlist.length) {
+              playTrackAt(0);
+            }
+          }
+        }
+      },
+      onError() {
+        setPlaying(false);
+        $("search-status").textContent =
+          "This video can't be played here. Try another result.";
+      }
+    }
+  });
+}
+
+let youtubeApiLoading = false;
+
+function loadYouTubeApi() {
+  if (window.YT?.Player) {
+    youtubeApiReady = true;
+    createYouTubePlayer();
+    return;
+  }
+
+  if (youtubeApiLoading) return;
+  youtubeApiLoading = true;
+  window.onYouTubeIframeAPIReady = () => {
+    youtubeApiReady = true;
+    createYouTubePlayer();
+  };
+
+  const script = document.createElement("script");
+  script.src = "https://www.youtube.com/iframe_api";
+  script.async = true;
+  script.onerror = () => {
+    youtubeApiLoading = false;
+    $("search-status").textContent =
+      "Could not load the YouTube player. Check your connection and try again.";
+  };
+  document.head.append(script);
+}
+
+function nextTrack() {
+  if (!playlist.length) return;
+
+  if (shuffle && playlist.length > 1) {
+    playTrackAt(chooseRandomTrack());
+  } else if (currentIndex < playlist.length - 1) {
+    playTrackAt(currentIndex + 1);
+  } else if (repeatMode === 1) {
+    playTrackAt(0);
+  }
+}
+
+function previousTrack() {
+  if (!playlist.length) return;
+
+  if (
+    playerReady &&
+    youtubePlayer.getCurrentTime() > 3
+  ) {
+    youtubePlayer.seekTo(0, true);
+    return;
+  }
+
+  if (shuffle && playlist.length > 1) {
+    playTrackAt(chooseRandomTrack());
+  } else if (currentIndex > 0) {
+    playTrackAt(currentIndex - 1);
+  } else if (repeatMode === 1) {
+    playTrackAt(playlist.length - 1);
+  } else if (playerReady) {
+    youtubePlayer.seekTo(0, true);
+  }
+}
+
+function closePlayer() {
+  if (playerReady && youtubePlayer) {
+    youtubePlayer.stopVideo();
+  }
+
+  $("player-area").hidden = true;
+  $("title").textContent = "Choose a song";
+  $("artist").textContent = "Vinyl Room";
+  $("cover").removeAttribute("src");
+  $("cover").hidden = true;
+  $("seek").value = "0";
+  $("seek").style.setProperty("--pct", "0%");
+  $("elapsed").textContent = "0:00";
+  $("duration").textContent = "0:00";
+  playlist = [];
+  currentIndex = -1;
+  requestedVideoId = "";
+  setPlaying(false);
+  updateTrackControls();
+}
+
+function onYouTubePlayButton() {
+  if (!playerReady || !youtubePlayer) return;
+
+  if (youtubePlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
+    youtubePlayer.pauseVideo();
+  } else {
+    youtubePlayer.playVideo();
+  }
+}
+
+$("play").addEventListener("click", onYouTubePlayButton);
+$("prev").addEventListener("click", previousTrack);
+$("next").addEventListener("click", nextTrack);
+$("close-video").addEventListener("click", closePlayer);
+$("seek").addEventListener("input", () => {
+  const percent = Number($("seek").value);
+  $("seek").style.setProperty("--pct", `${percent}%`);
+});
+$("seek").addEventListener("change", () => {
+  if (!playerReady || !youtubePlayer) return;
+
+  const duration = youtubePlayer.getDuration();
+  youtubePlayer.seekTo(duration * Number($("seek").value) / 100, true);
+});
+window.setInterval(updatePlayerProgress, 500);
+
 async function searchSongs() {
   const query = $("query").value.trim();
   const status = $("search-status");
@@ -679,12 +961,19 @@ async function searchSongs() {
       );
     }
 
-    for (const item of data.items || []) {
-      const row = document.createElement("div");
+    const items = Array.isArray(data.items) ? data.items : [];
+
+    for (const [index, item] of items.entries()) {
+      const row = document.createElement("button");
+      row.type = "button";
       row.className = "result";
+      row.addEventListener("click", () => {
+        playlist = items;
+        playTrackAt(index);
+      });
 
       const img = document.createElement("img");
-      img.src = item.snippet.thumbnails.medium.url;
+      img.src = item.snippet.thumbnails?.medium?.url || "";
       img.alt = "";
 
       const info = document.createElement("div");
