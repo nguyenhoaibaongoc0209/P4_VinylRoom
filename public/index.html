@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Vinyl Room</title>
 
 <style>
@@ -811,9 +812,20 @@ function createYouTubePlayer() {
           }
         }
       },
-      onError() {
+      onError(event) {
         setPlaying(false);
+
+        const messages = {
+          2: "YouTube rejected this video ID.",
+          5: "Your browser couldn't play this embedded video.",
+          100: "This video is unavailable or private.",
+          101: "The video owner doesn't allow playback on other websites.",
+          150: "The video owner doesn't allow playback on other websites.",
+          153: "YouTube couldn't identify this website as the video referrer."
+        };
+
         $("search-status").textContent =
+          messages[event.data] ||
           "This video can't be played here. Try another result.";
       }
     }
