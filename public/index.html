@@ -2365,7 +2365,7 @@ $("playlist-shuffle").addEventListener("click", () => {
   if (playlistItem) togglePlaylistShuffle(playlistItem);
 });
 
-function recommendationQueries() {
+function recommendationQuery() {
   const scores = new Map();
   const addSeed = (value, score) => {
     const term = String(value || "").trim();
@@ -2410,21 +2410,18 @@ function recommendationQueries() {
 
   const seeds = Array.from(scores.values())
     .sort((a, b) => b.score - a.score)
-    .slice(0, 6)
+    .slice(0, 2)
     .map(item => item.term);
 
   return seeds.length
-    ? [
-        `music similar to ${seeds.join(" ")}`.slice(0, 150),
-        `${seeds[0]} music`.slice(0, 150)
-      ]
-    : [];
+    ? `music ${seeds.join(" ")}`.slice(0, 150)
+    : "";
 }
 
 async function loadRecommendations(force = false) {
   const status = $("recommendation-status");
   const results = $("recommendation-results");
-  const queries = recommendationQueries();
+  const query = recommendationQuery();
   const signature = JSON.stringify({
     searches: userData.searches,
     plays: userData.plays,
@@ -2434,7 +2431,7 @@ async function loadRecommendations(force = false) {
     artists: userData.artists
   });
 
-  if (!queries.length) {
+  if (!query) {
     status.textContent =
       "Save or heart songs, make playlists, save artists, search, or play music to build your recommendations.";
     results.replaceChildren();
@@ -2455,25 +2452,20 @@ async function loadRecommendations(force = false) {
   results.replaceChildren();
 
   try {
-    let recommendations = [];
-    for (const query of queries) {
-      const response = await fetch(
-        "/api/search?q=" + encodeURIComponent(query)
+    const response = await fetch(
+      "/api/search?q=" + encodeURIComponent(query)
+    );
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data?.error?.message || "Could not load recommendations."
       );
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data?.error?.message || "Could not load recommendations."
-        );
-      }
-
-      recommendations = Array.isArray(data.items)
-        ? data.items.map(trackFromItem).filter(Boolean)
-        : [];
-      if (recommendations.length) break;
     }
 
+    const recommendations = Array.isArray(data.items)
+      ? data.items.map(trackFromItem).filter(Boolean)
+      : [];
     const previouslyPlayed = new Set(
       userData.plays.map(play => play.videoId)
     );
