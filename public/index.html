@@ -308,6 +308,18 @@ button:disabled {
   height: 20px;
 }
 
+#play svg:nth-of-type(2) {
+  display: none;
+}
+
+#play[data-playing="true"] svg:first-of-type {
+  display: none;
+}
+
+#play[data-playing="true"] svg:nth-of-type(2) {
+  display: block;
+}
+
 .player-secondary-controls {
   display: flex;
   justify-content: center;
@@ -977,12 +989,13 @@ svg {
       id="play"
       class="primary"
       aria-label="Play"
+      data-playing="false"
       disabled
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/>
       </svg>
-      <svg viewBox="0 0 24 24" aria-hidden="true" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor" stroke="none"/>
       </svg>
     </button>
@@ -2508,9 +2521,7 @@ function formatTime(seconds) {
 
 function setPlaying(playing) {
   $("disc").classList.toggle("playing", playing);
-  const [playIcon, pauseIcon] = $("play").querySelectorAll("svg");
-  playIcon.hidden = playing;
-  pauseIcon.hidden = !playing;
+  $("play").dataset.playing = String(playing);
   $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
 }
 
