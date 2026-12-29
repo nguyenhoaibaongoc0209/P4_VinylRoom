@@ -486,8 +486,39 @@ svg {
   background: #fff8f3;
 }
 
-.queue-panel h3 {
+.queue-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+.queue-panel h3 {
+  margin: 0;
+}
+
+.queue-source-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.queue-source-switcher button {
+  max-width: 130px;
+  overflow: hidden;
+  padding: 6px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-source-status {
+  margin: 0 0 8px;
+  font-size: 12px;
 }
 
 .up-next-list {
@@ -1028,7 +1059,21 @@ svg {
 <div class="right-column">
 <div class="playback-sidebar" id="playback-sidebar" hidden>
   <section class="queue-panel" id="queue-panel" aria-labelledby="queue-heading">
-    <h3 id="queue-heading">Up next</h3>
+    <div class="queue-heading-row">
+      <h3 id="queue-heading">Up next</h3>
+      <div
+        class="queue-source-switcher"
+        id="queue-source-switcher"
+        role="group"
+        aria-label="Up next source"
+      ></div>
+    </div>
+    <p
+      class="queue-source-status muted"
+      id="queue-source-status"
+      role="status"
+      hidden
+    ></p>
     <ol class="up-next-list" id="up-next-list"></ol>
     <p class="empty-state" id="queue-empty"></p>
   </section>
@@ -1253,6 +1298,13 @@ let repeatMode = 0;
 let playlist = [];
 let currentIndex = -1;
 let queueSourcePlaylistId = null;
+let primaryQueue = {
+  type: "search",
+  name: "Search",
+  playlistId: null,
+  tracks: []
+};
+let activeQueueSource = "primary";
 let removedCurrentFromQueue = false;
 const shuffledPlaylistOrders = new Map();
 let youtubePlayer = null;
@@ -1898,7 +1950,20 @@ function renderTrackList(container, sourceItems, options = {}) {
     playButton.className = "result-main";
     playButton.addEventListener("click", () => {
       playlist = tracks.slice();
-      queueSourcePlaylistId = options.queueSourcePlaylistId || null;
+      primaryQueue = {
+        type: options.queueSourceType || "saved",
+        name: options.queueSourceName || "Saved",
+        playlistId: options.queueSourcePlaylistId || null,
+        tracks: tracks.slice()
+      };
+      activeQueueSource =
+        primaryQueue.type === "recommendations"
+          ? "recommendations"
+          : "primary";
+      queueSourcePlaylistId =
+        activeQueueSource === "primary"
+          ? primaryQueue.playlistId
+          : null;
       removedCurrentFromQueue = false;
       playTrackAt(index);
     });
@@ -1961,6 +2026,8 @@ function renderPlayerActions(track) {
 
 function drawSearchResults() {
   renderTrackList($("search-results"), searchItems, {
+    queueSourceType: "search",
+    queueSourceName: "Search",
     emptyMessage: "No results found."
   });
 }
@@ -2112,15 +2179,21 @@ function togglePlaylistShuffle(playlistItem) {
   }
 
   if (
-    queueSourcePlaylistId === playlistItem.id &&
-    !removedCurrentFromQueue
+    primaryQueue.playlistId === playlistItem.id
   ) {
-    const currentTrackId = trackId(playlist[currentIndex]);
-    playlist = playlistDisplayOrder(playlistItem).slice();
-    currentIndex = playlist.findIndex(
-      song => trackId(song) === currentTrackId
-    );
-    updateTrackControls();
+    primaryQueue.tracks = playlistDisplayOrder(playlistItem).slice();
+    if (
+      activeQueueSource === "primary" &&
+      queueSourcePlaylistId === playlistItem.id &&
+      !removedCurrentFromQueue
+    ) {
+      const currentTrackId = trackId(playlist[currentIndex]);
+      playlist = primaryQueue.tracks.slice();
+      currentIndex = playlist.findIndex(
+        song => trackId(song) === currentTrackId
+      );
+      updateTrackControls();
+    }
   }
 
   drawUpNext();
@@ -2145,6 +2218,12 @@ function removePlaylistTrack(playlistItem, track) {
     } else {
       shuffledPlaylistOrders.set(playlistItem.id, remainingShuffledSongs);
     }
+  }
+
+  if (primaryQueue.playlistId === playlistItem.id) {
+    primaryQueue.tracks = primaryQueue.tracks.filter(
+      song => trackId(song) !== id
+    );
   }
 
   if (queueSourcePlaylistId === playlistItem.id && queueIndex >= 0) {
@@ -2292,6 +2371,8 @@ function drawLibrary() {
   drawPlaylists();
   drawArtists();
   renderTrackList($("saved-songs"), userData.savedSongs, {
+    queueSourceType: "saved",
+    queueSourceName: "Saved",
     heart: true,
     playlist: true,
     onRemove(track) {
@@ -2300,6 +2381,8 @@ function drawLibrary() {
     emptyMessage: "Select a song, then save it from the player controls."
   });
   renderTrackList($("hearted-songs"), userData.likedSongs, {
+    queueSourceType: "hearted",
+    queueSourceName: "Hearted",
     save: true,
     playlist: true,
     heart: true,
@@ -2329,6 +2412,8 @@ function drawLibrary() {
       $("playlist-songs"),
       playlistDisplayOrder(playlistItem),
       {
+      queueSourceType: "playlist",
+      queueSourceName: playlistItem.name,
       queueSourcePlaylistId: playlistItem.id,
       heart: true,
       save: true,
@@ -2440,6 +2525,8 @@ async function loadRecommendations(force = false) {
 
   if (!force && signature === recommendationSignature) {
     renderTrackList(results, recommendationItems, {
+      queueSourceType: "recommendations",
+      queueSourceName: "For You",
       emptyMessage: "No recommendations found yet."
     });
     return;
@@ -2450,6 +2537,7 @@ async function loadRecommendations(force = false) {
   $("refresh-recommendations").disabled = true;
   status.textContent = "Finding music based on your activity…";
   results.replaceChildren();
+  drawUpNext();
 
   try {
     const response = await fetch(
@@ -2477,6 +2565,8 @@ async function loadRecommendations(force = false) {
     recommendationSignature = signature;
     if (!recommendationItems.length) {
       renderTrackList(results, recommendationItems, {
+        queueSourceType: "recommendations",
+        queueSourceName: "For You",
         emptyMessage: "YouTube didn't find any matching videos."
       });
       status.textContent =
@@ -2485,6 +2575,8 @@ async function loadRecommendations(force = false) {
     }
 
     renderTrackList(results, recommendationItems, {
+      queueSourceType: "recommendations",
+      queueSourceName: "For You",
       emptyMessage: "No recommendations found yet."
     });
     status.textContent =
@@ -2497,6 +2589,7 @@ async function loadRecommendations(force = false) {
   } finally {
     recommendationLoading = false;
     $("refresh-recommendations").disabled = false;
+    drawUpNext();
   }
 }
 
@@ -2517,9 +2610,108 @@ function setPlaying(playing) {
   $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
 }
 
+function drawQueueSourceButtons() {
+  const controls = $("queue-source-switcher");
+  controls.replaceChildren();
+
+  if (currentIndex < 0 || !playlist[currentIndex]) {
+    controls.hidden = true;
+    return;
+  }
+
+  controls.hidden = false;
+  const sourceButton = (label, source) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = label;
+    button.setAttribute(
+      "aria-pressed",
+      String(activeQueueSource === source)
+    );
+    button.addEventListener("click", () => selectQueueSource(source));
+    controls.append(button);
+  };
+
+  if (primaryQueue.type === "recommendations") {
+    sourceButton("For You", "recommendations");
+    return;
+  }
+
+  sourceButton(primaryQueue.name, "primary");
+  const recommendationsButton = document.createElement("button");
+  recommendationsButton.type = "button";
+  recommendationsButton.textContent =
+    recommendationLoading && !recommendationItems.length
+      ? "Loading…"
+      : "For You";
+  recommendationsButton.title = "For You recommendations";
+  recommendationsButton.setAttribute(
+    "aria-pressed",
+    String(activeQueueSource === "recommendations")
+  );
+  recommendationsButton.disabled =
+    recommendationLoading && !recommendationItems.length;
+  recommendationsButton.addEventListener("click", () => {
+    selectQueueSource("recommendations");
+  });
+  controls.append(recommendationsButton);
+}
+
+async function selectQueueSource(source) {
+  const status = $("queue-source-status");
+
+  if (source === "recommendations" && !recommendationItems.length) {
+    status.hidden = false;
+    status.textContent = "Loading recommendations…";
+    await loadRecommendations();
+  }
+
+  const tracks = (
+    source === "recommendations"
+      ? recommendationItems
+      : primaryQueue.tracks
+  ).map(trackFromItem).filter(Boolean);
+
+  if (!tracks.length) {
+    status.hidden = false;
+    status.textContent =
+      $("recommendation-status").textContent ||
+      "No songs are available for this queue yet.";
+    drawQueueSourceButtons();
+    return;
+  }
+
+  const currentTrack = trackFromItem(playlist[currentIndex]);
+  const currentTrackId = trackId(currentTrack);
+  let nextIndex = tracks.findIndex(
+    track => trackId(track) === currentTrackId
+  );
+
+  const currentTrackOutsideSource = Boolean(
+    currentTrack && nextIndex < 0
+  );
+  if (currentTrack && nextIndex < 0) {
+    tracks.unshift(currentTrack);
+    nextIndex = 0;
+  }
+
+  playlist = tracks;
+  currentIndex = nextIndex;
+  activeQueueSource = source;
+  queueSourcePlaylistId =
+    source === "primary" ? primaryQueue.playlistId : null;
+  removedCurrentFromQueue = currentTrackOutsideSource;
+  status.hidden = true;
+  status.textContent = "";
+  drawUpNext();
+  updateTrackControls();
+}
+
 function drawUpNext() {
   const list = $("up-next-list");
   const empty = $("queue-empty");
+  drawQueueSourceButtons();
   list.replaceChildren();
 
   const upcoming = [];
