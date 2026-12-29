@@ -415,6 +415,99 @@ svg {
   align-self: flex-end;
 }
 
+.playback-sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 200px);
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+}
+
+.playback-sidebar.is-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.playback-sidebar #open-video,
+.playback-sidebar #player-area {
+  grid-column: 2;
+  width: 100%;
+}
+
+.playback-sidebar #open-video {
+  justify-self: end;
+}
+
+.playback-sidebar.is-expanded #open-video,
+.playback-sidebar.is-expanded #player-area {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.playback-sidebar.is-expanded #queue-panel {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.playback-sidebar.is-expanded #open-video {
+  justify-self: end;
+}
+
+.queue-panel {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 200px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff8f3;
+}
+
+.queue-panel h3 {
+  margin-bottom: 10px;
+}
+
+.up-next-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.up-next-track {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  text-align: left;
+}
+
+.up-next-track img {
+  width: 52px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.up-next-info {
+  display: grid;
+  min-width: 0;
+}
+
+.up-next-info span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #youtube-player,
 #youtube-player iframe {
   display: block;
@@ -759,6 +852,33 @@ svg {
     justify-content: flex-start;
     width: 100%;
   }
+
+  .playback-sidebar,
+  .playback-sidebar.is-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .playback-sidebar #open-video,
+  .playback-sidebar #player-area {
+    grid-column: 1;
+  }
+
+  .playback-sidebar #open-video,
+  .playback-sidebar #player-area,
+  .playback-sidebar.is-expanded #open-video,
+  .playback-sidebar.is-expanded #player-area {
+    grid-row: 1;
+  }
+
+  .playback-sidebar #player-area {
+    justify-self: end;
+  }
+
+  .playback-sidebar #queue-panel,
+  .playback-sidebar.is-expanded #queue-panel {
+    grid-column: 1;
+    grid-row: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -846,32 +966,39 @@ svg {
 </section>
 
 <div class="right-column">
-<button id="open-video" type="button" hidden>Open video</button>
+<div class="playback-sidebar" id="playback-sidebar" hidden>
+  <section class="queue-panel" id="queue-panel" aria-labelledby="queue-heading">
+    <h3 id="queue-heading">Up next</h3>
+    <ol class="up-next-list" id="up-next-list"></ol>
+    <p class="empty-state" id="queue-empty"></p>
+  </section>
+  <button id="open-video" type="button" hidden>Open video</button>
 
-<div class="video-shell" id="player-area" hidden>
-  <div class="video-toolbar">
-    <button
-      id="minimize-video"
-      type="button"
-      aria-label="Minimize video player"
-      title="Minimize video"
-    >−</button>
-    <button
-      id="restore-video"
-      type="button"
-      aria-label="Expand video player"
-      title="Expand video"
-      hidden
-    >+</button>
-    <button
-      id="close-video"
-      type="button"
-      aria-label="Close video and stop playback"
-      title="Close video and stop playback"
-    >×</button>
-  </div>
-  <div class="video" id="video-frame">
-    <div id="youtube-player"></div>
+  <div class="video-shell" id="player-area" hidden>
+    <div class="video-toolbar">
+      <button
+        id="minimize-video"
+        type="button"
+        aria-label="Minimize video player"
+        title="Minimize video"
+      >−</button>
+      <button
+        id="restore-video"
+        type="button"
+        aria-label="Expand video player"
+        title="Expand video"
+        hidden
+      >+</button>
+      <button
+        id="close-video"
+        type="button"
+        aria-label="Close video and stop playback"
+        title="Close video and stop playback"
+      >×</button>
+    </div>
+    <div class="video" id="video-frame">
+      <div id="youtube-player"></div>
+    </div>
   </div>
 </div>
 
@@ -1071,6 +1198,7 @@ function modes() {
 $("repeat").onclick = () => {
   repeatMode = (repeatMode + 1) % 3;
   modes();
+  drawUpNext();
   updateTrackControls();
 };
 
@@ -1251,6 +1379,45 @@ function trackId(item) {
   return item?.id?.videoId || item?.videoId || "";
 }
 
+function updatePlayerActionStates(track) {
+  const id = trackId(track);
+  if (!id || trackId(playlist[currentIndex]) !== id) return;
+
+  for (const button of $("player-actions").querySelectorAll(
+    "[data-collection-name]"
+  )) {
+    const collectionName = button.dataset.collectionName;
+    const isActive = userData[collectionName].some(
+      item => trackId(item) === id
+    );
+
+    if (collectionName === "likedSongs") {
+      button.textContent = isActive ? "♥" : "♡";
+      button.title = isActive
+        ? "Remove from hearted songs"
+        : "Heart song";
+    } else if (button.hasAttribute("aria-haspopup")) {
+      button.textContent = isActive ? "Saved ✓" : "Save";
+      button.title = isActive
+        ? "Remove from saved songs"
+        : "Choose where to save";
+      button.setAttribute("aria-expanded", "false");
+      const destinations = button.parentElement.querySelector(
+        ".save-destinations"
+      );
+      if (destinations) destinations.hidden = true;
+    } else {
+      button.textContent = isActive ? "Saved" : "Save";
+      button.title = isActive
+        ? "Remove from saved songs"
+        : "Save song";
+    }
+
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", String(isActive));
+  }
+}
+
 function recordSearch(query) {
   userData.searches.unshift({
     query,
@@ -1306,6 +1473,7 @@ function toggleTrackCollection(collectionName, item) {
     if (collectionName === "likedSongs") {
       recommendationSignature = "";
     }
+    updatePlayerActionStates(track);
     saveUserData();
     drawLibrary();
     return false;
@@ -1315,6 +1483,7 @@ function toggleTrackCollection(collectionName, item) {
   if (collectionName === "likedSongs") {
     recommendationSignature = "";
   }
+  updatePlayerActionStates(track);
   saveUserData();
   drawLibrary();
   return true;
@@ -1394,6 +1563,7 @@ function saveTrackToDestination(track, playlistItem, statusElement) {
     playlistItem.songs.unshift(track);
   }
 
+  updatePlayerActionStates(track);
   saveUserData();
   statusElement.textContent = playlistItem
     ? `Saved to All Saved Songs and ${playlistItem.name}.`
@@ -1435,6 +1605,7 @@ function renderTrackActions(container, track, options = {}, index = 0) {
       },
       liked
     );
+    button.dataset.collectionName = "likedSongs";
     container.append(button);
   }
 
@@ -1450,7 +1621,10 @@ function renderTrackActions(container, track, options = {}, index = 0) {
         saved ? "Saved ✓" : "Save",
         saved ? "Remove from saved songs" : "Choose where to save",
         () => {
-          if (saved) {
+          const isSaved = userData.savedSongs.some(
+            item => trackId(item) === id
+          );
+          if (isSaved) {
             toggleTrackCollection("savedSongs", track);
             options.statusElement.textContent =
               "Removed from All Saved Songs. Playlist copies stay in your playlists.";
@@ -1465,6 +1639,7 @@ function renderTrackActions(container, track, options = {}, index = 0) {
         },
         saved
       );
+      button.dataset.collectionName = "savedSongs";
       button.setAttribute("aria-haspopup", "true");
       button.setAttribute("aria-expanded", "false");
 
@@ -1535,6 +1710,7 @@ function renderTrackActions(container, track, options = {}, index = 0) {
         },
         saved
       );
+      button.dataset.collectionName = "savedSongs";
       container.append(button);
     }
   }
@@ -1861,6 +2037,7 @@ function togglePlaylistShuffle(playlistItem) {
     updateTrackControls();
   }
 
+  drawUpNext();
   drawLibrary();
 }
 
@@ -1895,6 +2072,7 @@ function removePlaylistTrack(playlistItem, track) {
 
   saveUserData();
   drawLibrary();
+  drawUpNext();
   updateTrackControls();
 }
 
@@ -2076,10 +2254,6 @@ function drawLibrary() {
       }
     );
   }
-
-  renderPlayerActions(
-    currentIndex >= 0 ? playlist[currentIndex] : null
-  );
 }
 
 for (const button of document.querySelectorAll("[data-library-view]")) {
@@ -2229,6 +2403,72 @@ function setPlaying(playing) {
   $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
 }
 
+function drawUpNext() {
+  const list = $("up-next-list");
+  const empty = $("queue-empty");
+  list.replaceChildren();
+
+  const upcoming = [];
+  if (currentIndex >= 0 && playlist.length) {
+    if (repeatMode === 2 && !removedCurrentFromQueue) {
+      upcoming.push({
+        index: currentIndex,
+        track: playlist[currentIndex]
+      });
+    } else {
+      const upcomingLimit = Math.min(3, playlist.length);
+      for (let offset = 1; offset <= upcomingLimit; offset++) {
+        let index = currentIndex + offset;
+        if (index >= playlist.length) {
+          if (repeatMode !== 1) break;
+          index %= playlist.length;
+        }
+        upcoming.push({ index, track: playlist[index] });
+      }
+    }
+  }
+
+  for (const item of upcoming) {
+    const track = trackFromItem(item.track);
+    if (!track) continue;
+
+    const listItem = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "up-next-track";
+    button.setAttribute(
+      "aria-label",
+      `Play next: ${decodeTitle(track.snippet.title)}`
+    );
+    button.addEventListener("click", () => {
+      playTrackAt(item.index);
+    });
+
+    const image = document.createElement("img");
+    image.src = track.snippet.thumbnails.medium.url;
+    image.alt = "";
+
+    const info = document.createElement("span");
+    info.className = "up-next-info";
+    const title = document.createElement("strong");
+    title.textContent = decodeTitle(track.snippet.title);
+    const artist = document.createElement("span");
+    artist.className = "muted";
+    artist.textContent = decodeTitle(track.snippet.channelTitle);
+    info.append(title, artist);
+    button.append(image, info);
+    listItem.append(button);
+    list.append(listItem);
+  }
+
+  empty.textContent = upcoming.length
+    ? ""
+    : currentIndex >= 0
+      ? "No more songs in this queue."
+      : "Choose a song to start your queue.";
+  empty.hidden = upcoming.length > 0;
+}
+
 function updateTrackControls() {
   const hasTrack = currentIndex >= 0 && playlist.length > 0;
   const videoVisible = !$("player-area").hidden;
@@ -2263,12 +2503,18 @@ function playTrackAt(index) {
   removedCurrentFromQueue = false;
   requestedVideoId = videoId;
   pendingPlaybackLog = true;
+  $("playback-sidebar").hidden = false;
   if (!videoVisible) {
     $("player-area").hidden = false;
-    $("player-area").classList.remove("minimized");
-    $("minimize-video").hidden = false;
-    $("restore-video").hidden = true;
+    $("player-area").classList.add("minimized");
+    $("playback-sidebar").classList.add("is-compact");
+    $("playback-sidebar").classList.remove("is-expanded");
   }
+  const isMinimized = $("player-area").classList.contains("minimized");
+  $("minimize-video").hidden = isMinimized;
+  $("restore-video").hidden = !isMinimized;
+  $("close-video").hidden = false;
+  drawUpNext();
   $("open-video").hidden = true;
   $("app-layout").classList.add("has-video");
   $("title").textContent = decodeTitle(item.snippet.title);
@@ -2295,6 +2541,8 @@ function openVideo() {
 
   $("player-area").hidden = false;
   $("player-area").classList.remove("minimized");
+  $("playback-sidebar").classList.remove("is-compact");
+  $("playback-sidebar").classList.add("is-expanded");
   $("minimize-video").hidden = false;
   $("restore-video").hidden = true;
   $("open-video").hidden = true;
@@ -2319,18 +2567,22 @@ function loadRequestedVideo() {
 
 function minimizeVideo() {
   $("player-area").classList.add("minimized");
+  $("playback-sidebar").classList.add("is-compact");
+  $("playback-sidebar").classList.remove("is-expanded");
   $("minimize-video").hidden = true;
   $("restore-video").hidden = false;
 }
 
 function restoreVideo() {
   $("player-area").classList.remove("minimized");
+  $("playback-sidebar").classList.remove("is-compact");
+  $("playback-sidebar").classList.add("is-expanded");
   $("minimize-video").hidden = false;
   $("restore-video").hidden = true;
 }
 
 function createYouTubePlayer() {
-  if (!youtubeApiReady || !requestedVideoId || youtubePlayer) return;
+  if (!youtubeApiReady || youtubePlayer) return;
 
   youtubePlayer = new window.YT.Player("youtube-player", {
     width: "100%",
@@ -2378,6 +2630,7 @@ function createYouTubePlayer() {
                 playTrackAt(0);
               } else {
                 currentIndex = -1;
+                drawUpNext();
                 updateTrackControls();
               }
             } else if (repeatMode === 2) {
@@ -2407,6 +2660,10 @@ function createYouTubePlayer() {
         $("search-status").textContent =
           messages[event.data] ||
           "This video can't be played here. Try another result.";
+      },
+      onAutoplayBlocked() {
+        $("player-action-status").textContent =
+          "Your browser blocked autoplay. Tap Play to start this song.";
       }
     }
   });
@@ -2433,10 +2690,26 @@ function loadYouTubeApi() {
   script.async = true;
   script.onerror = () => {
     youtubeApiLoading = false;
-    $("search-status").textContent =
+    const message =
       "Could not load the YouTube player. Check your connection and try again.";
+    $("search-status").textContent = message;
+    $("player-action-status").textContent = message;
   };
   document.head.append(script);
+}
+
+function initializePlayer() {
+  $("playback-sidebar").hidden = false;
+  $("player-area").hidden = false;
+  $("player-area").classList.add("minimized");
+  $("playback-sidebar").classList.add("is-compact");
+  $("app-layout").classList.add("has-video");
+  $("minimize-video").hidden = true;
+  $("restore-video").hidden = true;
+  $("close-video").hidden = true;
+  drawUpNext();
+  updateTrackControls();
+  loadYouTubeApi();
 }
 
 function nextTrack() {
@@ -2476,6 +2749,7 @@ function closePlayer() {
 
   $("player-area").hidden = true;
   $("player-area").classList.remove("minimized");
+  $("playback-sidebar").classList.remove("is-compact", "is-expanded");
   $("open-video").hidden = !requestedVideoId;
   $("app-layout").classList.remove("has-video");
   $("minimize-video").hidden = false;
@@ -2640,6 +2914,7 @@ $("query").addEventListener("keydown", event => {
 modes();
 renderPlayerActions(null);
 drawLibrary();
+initializePlayer();
 </script>
 
 </body>
