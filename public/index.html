@@ -528,6 +528,10 @@ svg {
   gap: 8px;
 }
 
+.nav[data-current-page="home"] button:not([data-page="home"]) {
+  display: none;
+}
+
 .nav button svg {
   flex: 0 0 20px;
   width: 20px;
@@ -1026,7 +1030,7 @@ svg {
 </div>
 
 <section class="panel function-panel">
-  <nav class="nav" aria-label="Main navigation">
+  <nav class="nav" data-current-page="home" aria-label="Main navigation">
     <button type="button" data-page="home" aria-pressed="true" title="Home">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9.5 20v-6h5v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1369,6 +1373,8 @@ function showPage(page) {
   for (const name of pages) {
     $(name).hidden = name !== page;
   }
+
+  document.querySelector(".nav").dataset.currentPage = page;
 
   for (const button of document.querySelectorAll("[data-page]")) {
     button.setAttribute(
