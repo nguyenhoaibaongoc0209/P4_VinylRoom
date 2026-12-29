@@ -2343,9 +2343,25 @@ function recommendationQuery() {
     else scores.set(key, { term, score });
   };
 
+  for (const track of userData.savedSongs.slice(0, 8)) {
+    addSeed(track.snippet?.channelTitle, 5);
+    addSeed(track.snippet?.title, 2);
+  }
+
   for (const track of userData.likedSongs.slice(0, 8)) {
     addSeed(track.snippet?.channelTitle, 5);
     addSeed(track.snippet?.title, 2);
+  }
+
+  for (const playlist of userData.playlists.slice(0, 6)) {
+    for (const track of playlist.songs.slice(0, 2)) {
+      addSeed(track.snippet?.channelTitle, 4);
+      addSeed(track.snippet?.title, 2);
+    }
+  }
+
+  for (const artist of userData.artists.slice(0, 8)) {
+    addSeed(artist.name, 6);
   }
 
   for (const play of userData.plays.slice(0, 12)) {
@@ -2361,7 +2377,7 @@ function recommendationQuery() {
 
   const seeds = Array.from(scores.values())
     .sort((a, b) => b.score - a.score)
-    .slice(0, 4)
+    .slice(0, 6)
     .map(item => item.term);
 
   return seeds.length
@@ -2376,12 +2392,15 @@ async function loadRecommendations(force = false) {
   const signature = JSON.stringify({
     searches: userData.searches,
     plays: userData.plays,
-    likedSongs: userData.likedSongs
+    likedSongs: userData.likedSongs,
+    savedSongs: userData.savedSongs,
+    playlists: userData.playlists,
+    artists: userData.artists
   });
 
   if (!query) {
     status.textContent =
-      "Search, play, or heart songs to build your recommendations.";
+      "Save or heart songs, make playlists, save artists, search, or play music to build your recommendations.";
     results.replaceChildren();
     return;
   }
@@ -2427,7 +2446,7 @@ async function loadRecommendations(force = false) {
       emptyMessage: "No recommendations found yet."
     });
     status.textContent =
-      "Based on your searches, listening, and hearted songs on this browser.";
+      "Based on your saved music, artists, searches, and listening on this browser.";
   } catch (error) {
     status.textContent =
       error instanceof Error
