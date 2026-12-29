@@ -227,6 +227,9 @@ h1, h2, h3, p {
     var(--accent) var(--pct, 0%),
     var(--line) var(--pct, 0%)
   );
+  background-size: calc(100% - 26px) 7px;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 #seek::-webkit-slider-thumb {
@@ -297,6 +300,12 @@ button:disabled {
   place-items: center;
   padding: 0;
   flex-shrink: 0;
+}
+
+.controls button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
 .player-secondary-controls {
@@ -959,7 +968,9 @@ svg {
 
   <div class="controls">
     <button id="prev" aria-label="Previous" disabled>
-      ⏮
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M19 5 9 12l10 7V5zM5 5v14"/>
+      </svg>
     </button>
 
     <button
@@ -967,10 +978,19 @@ svg {
       class="primary"
       aria-label="Play"
       disabled
-    >▶</button>
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/>
+      </svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" hidden>
+        <path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
 
     <button id="next" aria-label="Next" disabled>
-      ⏭
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 5 15 12 5 19V5zM19 5v14"/>
+      </svg>
     </button>
   </div>
 
@@ -2332,7 +2352,7 @@ $("playlist-shuffle").addEventListener("click", () => {
   if (playlistItem) togglePlaylistShuffle(playlistItem);
 });
 
-function recommendationQuery() {
+function recommendationQueries() {
   const scores = new Map();
   const addSeed = (value, score) => {
     const term = String(value || "").trim();
@@ -2381,14 +2401,17 @@ function recommendationQuery() {
     .map(item => item.term);
 
   return seeds.length
-    ? `music similar to ${seeds.join(" ")}`.slice(0, 150)
-    : "";
+    ? [
+        `music similar to ${seeds.join(" ")}`.slice(0, 150),
+        `${seeds[0]} music`.slice(0, 150)
+      ]
+    : [];
 }
 
 async function loadRecommendations(force = false) {
   const status = $("recommendation-status");
   const results = $("recommendation-results");
-  const query = recommendationQuery();
+  const queries = recommendationQueries();
   const signature = JSON.stringify({
     searches: userData.searches,
     plays: userData.plays,
@@ -2398,7 +2421,7 @@ async function loadRecommendations(force = false) {
     artists: userData.artists
   });
 
-  if (!query) {
+  if (!queries.length) {
     status.textContent =
       "Save or heart songs, make playlists, save artists, search, or play music to build your recommendations.";
     results.replaceChildren();
@@ -2419,29 +2442,43 @@ async function loadRecommendations(force = false) {
   results.replaceChildren();
 
   try {
-    const response = await fetch(
-      "/api/search?q=" + encodeURIComponent(query)
-    );
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data?.error?.message || "Could not load recommendations."
+    let recommendations = [];
+    for (const query of queries) {
+      const response = await fetch(
+        "/api/search?q=" + encodeURIComponent(query)
       );
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.error?.message || "Could not load recommendations."
+        );
+      }
+
+      recommendations = Array.isArray(data.items)
+        ? data.items.map(trackFromItem).filter(Boolean)
+        : [];
+      if (recommendations.length) break;
     }
 
     const previouslyPlayed = new Set(
       userData.plays.map(play => play.videoId)
     );
-    const recommendations = Array.isArray(data.items)
-      ? data.items.map(trackFromItem).filter(Boolean)
-      : [];
     const fresh = recommendations.filter(
       track => !previouslyPlayed.has(trackId(track))
     );
 
     recommendationItems = fresh.length ? fresh : recommendations;
     recommendationSignature = signature;
+    if (!recommendationItems.length) {
+      renderTrackList(results, recommendationItems, {
+        emptyMessage: "YouTube didn't find any matching videos."
+      });
+      status.textContent =
+        "Try Refresh, or save a different song or artist.";
+      return;
+    }
+
     renderTrackList(results, recommendationItems, {
       emptyMessage: "No recommendations found yet."
     });
@@ -2471,7 +2508,9 @@ function formatTime(seconds) {
 
 function setPlaying(playing) {
   $("disc").classList.toggle("playing", playing);
-  $("play").textContent = playing ? "❚❚" : "▶";
+  const [playIcon, pauseIcon] = $("play").querySelectorAll("svg");
+  playIcon.hidden = playing;
+  pauseIcon.hidden = !playing;
   $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
 }
 
